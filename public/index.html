@@ -2,21 +2,25 @@
 <html lang="sr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>VORTEX — Turn Chaos Into Order</title>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
-      margin: 0; padding: 0; width: 100%; height: 100%;
+      margin: 0; padding: 0;
+      width: 100%; height: 100%; height: 100dvh;
       background: #0d0d0d; color: #f5f5f5;
       font-family: 'Segoe UI', Arial, sans-serif;
       overflow: hidden; touch-action: none;
       user-select: none; -webkit-user-select: none;
     }
 
-    /* ===== LOBBY (prilagodjeno i za horizontalni telefon) ===== */
+    /* ===== LOBBY ===== */
     #lobby {
-      width: 100%; height: 100%;
+      width: 100%; height: 100dvh;
       overflow-y: auto; touch-action: pan-y;
       display: flex; flex-direction: column; align-items: center;
       padding: 12px 14px 28px;
@@ -32,9 +36,12 @@
       display: flex; flex-direction: column; gap: 12px;
     }
     @media (orientation: landscape) and (max-height: 560px) {
-      .card { flex-direction: row; align-items: flex-start; gap: 16px; }
-      .lobby-left { width: 250px; flex-shrink: 0; }
-      .lobby-right { flex: 1; max-height: 76vh; overflow-y: auto; padding-right: 4px; }
+      #lobby { padding: 8px 12px; }
+      .brand-title { font-size: 19px; }
+      .brand-sub { margin-bottom: 6px; font-size: 10px; }
+      .card { flex-direction: row; align-items: flex-start; gap: 14px; padding: 10px; }
+      .lobby-left { width: 245px; flex-shrink: 0; }
+      .lobby-right { flex: 1; max-height: 74dvh; overflow-y: auto; padding-right: 4px; }
     }
     .preview-row {
       display: flex; align-items: center; gap: 12px;
@@ -42,7 +49,7 @@
       border-radius: 12px; padding: 10px; margin-bottom: 10px;
     }
     #previewWrap {
-      width: 124px; height: 124px; border-radius: 12px;
+      width: 112px; height: 112px; border-radius: 12px;
       background: radial-gradient(circle at 50% 45%, #323232, #0d0d0d);
       flex-shrink: 0; overflow: hidden; cursor: grab;
       border: 1px solid #2e2e2e;
@@ -79,84 +86,83 @@
     }
     .chip.active { background: #ffffff; color: #000000; border-color: #ffffff; font-weight: 800; }
     .btn-play {
-      width: 100%; padding: 13px;
+      width: 100%; padding: 12px;
       border-radius: 12px; border: none;
       background: #ffffff; color: #000000;
       font-size: 15px; font-weight: 900; letter-spacing: 1px; cursor: pointer;
     }
 
     /* ===== GAME SCREEN ===== */
-    #gameScreen { display: none; position: relative; width: 100%; height: 100%; }
+    #gameScreen { display: none; position: relative; width: 100%; height: 100dvh; overflow: hidden; }
     #gameContainer { width: 100%; height: 100%; position: relative; }
 
     .hud-top {
       position: absolute; top: 8px; left: 10px; right: 10px;
       display: flex; justify-content: space-between; align-items: flex-start;
-      pointer-events: none; gap: 8px; z-index: 10;
+      pointer-events: none; gap: 6px; z-index: 10;
     }
-    .hud-right { display: flex; gap: 6px; align-items: center; }
+    .hud-right { display: flex; gap: 5px; align-items: center; }
     .pill {
-      background: rgba(12, 12, 12, 0.84);
+      background: rgba(12, 12, 12, 0.80);
       border: 1px solid rgba(255,255,255,0.18);
       backdrop-filter: blur(8px);
-      padding: 6px 11px; border-radius: 10px;
-      font-size: 12.5px; font-weight: 700;
-    }
-    .cam-btn {
-      pointer-events: auto; cursor: pointer;
-      background: rgba(30, 30, 30, 0.9); color: #fff;
-      border: 1px solid rgba(255,255,255,0.28);
       padding: 6px 10px; border-radius: 10px;
       font-size: 12px; font-weight: 700;
     }
-    .timer-pill { font-size: 17px; font-weight: 900; letter-spacing: 1px; }
+    .cam-btn {
+      pointer-events: auto; cursor: pointer;
+      background: rgba(25, 25, 25, 0.88); color: #fff;
+      border: 1px solid rgba(255,255,255,0.28);
+      padding: 6px 9px; border-radius: 10px;
+      font-size: 11.5px; font-weight: 700;
+    }
+    .timer-pill { font-size: 15px; font-weight: 900; letter-spacing: 1px; }
     .status-banner {
-      position: absolute; top: 48px; left: 50%; transform: translateX(-50%);
-      background: rgba(255, 255, 255, 0.95); color: #000;
-      padding: 5px 14px; border-radius: 999px;
-      font-size: 12px; font-weight: 800; pointer-events: none;
+      position: absolute; top: 44px; left: 50%; transform: translateX(-50%);
+      background: rgba(255, 255, 255, 0.94); color: #000;
+      padding: 4px 12px; border-radius: 999px;
+      font-size: 11px; font-weight: 800; pointer-events: none;
       white-space: nowrap; box-shadow: 0 4px 15px rgba(0,0,0,0.4); z-index: 10;
     }
     .slow-toast {
-      display: none; position: absolute; top: 82px; left: 50%; transform: translateX(-50%);
+      display: none; position: absolute; top: 74px; left: 50%; transform: translateX(-50%);
       background: rgba(220, 38, 38, 0.92); color: #fff;
-      padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 800;
+      padding: 4px 12px; border-radius: 999px; font-size: 11px; font-weight: 800;
       z-index: 10; pointer-events: none;
     }
 
     #liveBoard {
-      position: absolute; top: 48px; right: 10px;
-      width: 175px; background: rgba(12,12,12,0.8);
-      border: 1px solid rgba(255,255,255,0.16);
-      backdrop-filter: blur(8px);
-      border-radius: 10px; padding: 7px 9px;
-      pointer-events: none; font-size: 11.5px; z-index: 10;
+      position: absolute; top: 44px; right: 10px;
+      width: 170px; background: rgba(12,12,12,0.75);
+      border: 1px solid rgba(255,255,255,0.15);
+      backdrop-filter: blur(6px);
+      border-radius: 10px; padding: 6px 8px;
+      pointer-events: none; font-size: 11px; z-index: 10;
     }
-    #liveBoard h4 { margin: 0 0 4px; font-size: 10px; color: #a3a3a3; text-transform: uppercase; letter-spacing: 0.7px; }
+    #liveBoard h4 { margin: 0 0 3px; font-size: 9.5px; color: #a3a3a3; text-transform: uppercase; letter-spacing: 0.7px; }
     .lb-row { display: flex; justify-content: space-between; margin-bottom: 2px; font-weight: 700; }
     .lb-row.me { color: #38bdf8; }
 
-    /* Horizontalne kontrole za telefon */
     #joystickZone {
-      position: absolute; bottom: 16px; left: 18px;
-      width: 124px; height: 124px; border-radius: 50%;
-      background: rgba(255, 255, 255, 0.09);
-      border: 2px solid rgba(255, 255, 255, 0.28);
+      position: absolute; bottom: 14px; left: 16px;
+      width: 116px; height: 116px; border-radius: 50%;
+      background: rgba(255, 255, 255, 0.08);
+      border: 2px solid rgba(255, 255, 255, 0.25);
       display: flex; align-items: center; justify-content: center; z-index: 10;
     }
     #joystickKnob {
-      width: 50px; height: 50px; border-radius: 50%;
-      background: rgba(255, 255, 255, 0.88);
+      width: 46px; height: 46px; border-radius: 50%;
+      background: rgba(255, 255, 255, 0.85);
       box-shadow: 0 4px 12px rgba(0,0,0,0.5);
       pointer-events: none;
     }
 
     #turboBtn {
-      position: absolute; bottom: 20px; right: 20px;
-      width: 96px; height: 96px; border-radius: 50%;
+      position: absolute; bottom: 16px; right: 16px;
+      width: 88px; height: 88px; border-radius: 50%;
       border: 3px solid #525252;
-      background: rgba(20, 20, 20, 0.88);
-      color: #9ca3af; font-weight: 900; font-size: 12px;
+      background: rgba(20, 20, 20, 0.84);
+      color: #9ca3af; font-weight: 900; font-size: 11.5px;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       cursor: pointer; text-align: center; line-height: 1.2; z-index: 10;
     }
@@ -168,6 +174,20 @@
       animation: pulse 1s infinite alternate;
     }
     @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.06); } }
+
+    /* Ekstra kompaktan HUD na telefonima u horizontalnom polozaju (maksimalan prostor za igru!) */
+    @media (orientation: landscape) and (max-height: 520px) {
+      .hud-top { top: 5px; left: 8px; right: 8px; }
+      .pill { padding: 4px 8px; font-size: 11px; border-radius: 8px; }
+      .timer-pill { font-size: 13px; }
+      .cam-btn { padding: 4px 8px; font-size: 11px; border-radius: 8px; }
+      .status-banner { top: 34px; font-size: 10px; padding: 3px 10px; }
+      #liveBoard { top: 34px; right: 8px; width: 134px; padding: 4px 6px; font-size: 10px; }
+      #liveBoard h4 { display: none; }
+      #joystickZone { width: 94px; height: 94px; bottom: 10px; left: 12px; }
+      #joystickKnob { width: 38px; height: 38px; }
+      #turboBtn { width: 74px; height: 74px; bottom: 12px; right: 12px; font-size: 10.5px; }
+    }
 
     #hostControls {
       display: none; position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
@@ -181,7 +201,6 @@
     .hbtn-start { background: #22c55e; color: #000; }
     .hbtn-reset { background: #3f3f46; color: #fff; }
 
-    /* Overlay za obavezno horizontalno igranje na telefonu */
     #rotateOverlay {
       display: none; position: fixed; inset: 0;
       background: #0a0a0a; color: #ffffff; z-index: 999;
@@ -191,36 +210,33 @@
     .rot-icon { font-size: 56px; margin-bottom: 14px; animation: rotAnim 1.8s infinite ease-in-out; }
     @keyframes rotAnim { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(90deg); } }
 
-    /* Overlay na vrhu/dnu preko 3D proslave sa sampanjcem */
     #celebrateUI {
       display: none; position: absolute; inset: 0; pointer-events: none; z-index: 15;
-      flex-direction: column; justify-content: space-between; padding: 12px 16px 14px;
+      flex-direction: column; justify-content: space-between; padding: 10px 14px 12px;
     }
     .cel-header {
       text-align: center;
       background: rgba(10, 10, 10, 0.72); border: 1px solid rgba(255,255,255,0.18);
       backdrop-filter: blur(6px); border-radius: 14px;
-      padding: 8px 16px; align-self: center;
+      padding: 6px 14px; align-self: center;
     }
-    .cel-header h2 { margin: 0; font-size: 20px; font-weight: 900; letter-spacing: 1px; color: #facc15; }
-    .cel-header p { margin: 2px 0 0; font-size: 12px; color: #e5e5e5; }
+    .cel-header h2 { margin: 0; font-size: 17px; font-weight: 900; letter-spacing: 1px; color: #facc15; }
+    .cel-header p { margin: 2px 0 0; font-size: 11px; color: #e5e5e5; }
     .cel-footer {
-      display: flex; flex-direction: column; align-items: center; gap: 8px;
-      margin-bottom: 50px;
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+      margin-bottom: 42px;
     }
-    .cel-podium-strip {
-      display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;
-    }
+    .cel-podium-strip { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
     .cel-badge {
       background: rgba(15, 15, 15, 0.85); border: 1px solid #404040;
-      padding: 6px 12px; border-radius: 10px; font-size: 12.5px; font-weight: 800;
+      padding: 5px 10px; border-radius: 10px; font-size: 11.5px; font-weight: 800;
     }
     .cel-badge.g1 { border-color: #eab308; color: #fde047; }
     .cel-badge.g2 { border-color: #d4d4d8; color: #f4f4f5; }
     .cel-badge.g3 { border-color: #d97706; color: #fdba74; }
     .my-result {
       background: rgba(30, 41, 59, 0.9); border: 1px solid #475569;
-      border-radius: 10px; padding: 6px 14px; font-size: 13px; font-weight: 700;
+      border-radius: 10px; padding: 5px 12px; font-size: 12px; font-weight: 700;
     }
   </style>
 
@@ -234,7 +250,6 @@
 </head>
 <body>
 
-  <!-- 1. LOBBY (nema nikakvog Host dugmeta za ucenike!) -->
   <div id="lobby">
     <div class="brand-title">VORTEX ARENA</div>
     <div class="brand-sub">TURN CHAOS INTO ORDER • VELIKA STUDENTSKA SOBA</div>
@@ -271,7 +286,6 @@
     </div>
   </div>
 
-  <!-- 2. IGRA / PROSLAVA -->
   <div id="gameScreen">
     <div id="gameContainer"></div>
 
@@ -279,7 +293,8 @@
       <div class="pill" id="hudScore">Poeni: 0</div>
       <div class="pill timer-pill" id="hudTimer">100s</div>
       <div class="hud-right">
-        <button class="cam-btn" id="btnCamToggle">📷 Kamera</button>
+        <button class="cam-btn" id="btnFullscreen">⛶</button>
+        <button class="cam-btn" id="btnCamToggle">📷</button>
         <div class="pill" id="hudPlayers">Igrači: 0</div>
       </div>
     </div>
@@ -300,7 +315,6 @@
       <button class="hbtn hbtn-reset" id="btnHostReset">↺ RESET U SOBU</button>
     </div>
 
-    <!-- UI preko 3D pobednickog podijuma sa sampanjcem -->
     <div id="celebrateUI">
       <div class="cel-header">
         <h2>🏆 POBEDNICI RUNDE! 🍾</h2>
@@ -313,7 +327,6 @@
     </div>
   </div>
 
-  <!-- Obavezan horizontalni rezim za telefon -->
   <div id="rotateOverlay">
     <div class="rot-icon">📱</div>
     <h2 style="margin:0 0 8px;">Okreni telefon horizontalno</h2>
@@ -386,7 +399,6 @@
       glasses: 'cyber'
     };
 
-    // ================= TEKSTURE =================
     const lidTexCache = new Map();
     function makeLidTexture(colorHex, pattern) {
       const key = `${colorHex}_${pattern}`;
@@ -577,14 +589,12 @@
     const HEART_GEO = makeHeartGeo();
     const STAR_GEO = makeStarGeo();
 
-    // ================= VORTEX MODEL (NAOCARE ISPRED LICA, NE NA POKLOPCU!) =================
     function buildVortex3D(skin, nameText) {
       const root = new THREE.Group();
       const bodyGroup = new THREE.Group();
       root.add(bodyGroup);
 
-      const R = 0.24, H = 0.175; // jasan prednji zid za naocare!
-
+      const R = 0.24, H = 0.175;
       const pts = [
         new THREE.Vector2(0.0, 0.006),
         new THREE.Vector2(R * 0.90, 0.006),
@@ -627,14 +637,12 @@
       );
       centerBtn.position.y = H + 0.008; bodyGroup.add(centerBtn);
 
-      // Prednji branik (+X)
       const sensor = new THREE.Mesh(
         new THREE.BoxGeometry(0.03, 0.05, 0.13),
         new THREE.MeshStandardMaterial({ color: 0x050505, metalness: 0.9, roughness: 0.1 })
       );
       sensor.position.set(R * 0.97, 0.065, 0); bodyGroup.add(sensor);
 
-      // Bocne cetkice napred
       const brushes = [];
       const brushMat = new THREE.MeshStandardMaterial({ color: 0xa1a1aa });
       for (const side of [-1, 1]) {
@@ -651,7 +659,6 @@
         bodyGroup.add(bg); brushes.push(bg);
       }
 
-      // KAPE na gornjoj povrsini (y = H)
       const hatGroup = new THREE.Group();
       hatGroup.position.y = H + 0.005;
       bodyGroup.add(hatGroup);
@@ -760,7 +767,6 @@
         }
       }
 
-      // NAOCARE ISPRED PREDNJEG ZIDA ROBOTA (+X = R + 0.028, u visini tela y = H * 0.60!)
       const glGroup = new THREE.Group();
       glGroup.position.set(R + 0.028, H * 0.60, 0);
       bodyGroup.add(glGroup);
@@ -768,7 +774,6 @@
 
       const g = skin.glasses;
       if (g !== 'none' && g !== 'cyber') {
-        // Drske koje grle bokove tela unazad (-X)
         const templeMat = new THREE.MeshStandardMaterial({ color: 0x18181b, metalness: 0.6 });
         for (const sz of [-0.14, 0.14]) {
           const arm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.012, 0.012), templeMat);
@@ -790,7 +795,6 @@
         const bar = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.008, 0.15), gold);
         bar.position.set(0, 0.04, 0); glGroup.add(bar);
       } else if (g === 'cyber') {
-        // Sajber vizir obavija prednji luk tela robota
         const visorGeo = new THREE.CylinderGeometry(R + 0.022, R + 0.022, 0.068, 28, 1, true, -Math.PI * 0.32, Math.PI * 0.64);
         const visorMat = new THREE.MeshStandardMaterial({
           color: 0x06b6d4, emissive: 0x0891b2, emissiveIntensity: 1.4,
@@ -864,7 +868,6 @@
       return root;
     }
 
-    // ================= LOBBY CUSTOMIZER =================
     function buildCustomizer() {
       const cg = document.getElementById('colorGrid');
       COLORS.forEach(c => {
@@ -901,7 +904,7 @@
     const prevCanvas = document.getElementById('previewCanvas');
     let prevRenderer = new THREE.WebGLRenderer({ canvas: prevCanvas, antialias: true, alpha: true });
     prevRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    prevRenderer.setSize(124, 124, false);
+    prevRenderer.setSize(112, 112, false);
     const prevScene = new THREE.Scene();
     const prevCam = new THREE.PerspectiveCamera(36, 1, 0.1, 20);
     prevCam.position.set(0.72, 0.40, 0.62);
@@ -938,7 +941,6 @@
       rebuildPreviewModel();
     };
 
-    // ================= GLAVNA 3D SOBA + 3D PROSLAVA PODIJUM =================
     let mapCfg = null, myId = null, isHost = false, camMode = 0;
     let latestState = { st: 'lobby', t: 100, p: [], it: [] };
     let scene, camera, renderer, roomBuilt = false;
@@ -948,7 +950,6 @@
     const camTarget = { x: 0, z: 0, initialized: false };
     const itemPool = [];
 
-    // 3D Proslava Podijum (y = 100)
     const celebrateGroup = new THREE.Group();
     celebrateGroup.position.set(0, 100, 0);
     celebrateGroup.visible = false;
@@ -963,54 +964,28 @@
     function makeChampagneBottle() {
       const g = new THREE.Group();
       const bottlePts = [
-        new THREE.Vector2(0, 0),
-        new THREE.Vector2(0.065, 0),
-        new THREE.Vector2(0.065, 0.20),
-        new THREE.Vector2(0.025, 0.30),
-        new THREE.Vector2(0.025, 0.40),
-        new THREE.Vector2(0.032, 0.415),
-        new THREE.Vector2(0, 0.415)
+        new THREE.Vector2(0, 0), new THREE.Vector2(0.065, 0), new THREE.Vector2(0.065, 0.20),
+        new THREE.Vector2(0.025, 0.30), new THREE.Vector2(0.025, 0.40),
+        new THREE.Vector2(0.032, 0.415), new THREE.Vector2(0, 0.415)
       ];
-      const glassMat = new THREE.MeshStandardMaterial({ color: 0x14532d, metalness: 0.3, roughness: 0.15 });
-      const bMesh = new THREE.Mesh(new THREE.LatheGeometry(bottlePts, 18), glassMat);
-      g.add(bMesh);
-
-      const foil = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.027, 0.027, 0.11, 14),
-        new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.25 })
-      );
+      g.add(new THREE.Mesh(new THREE.LatheGeometry(bottlePts, 18), new THREE.MeshStandardMaterial({ color: 0x14532d, metalness: 0.3, roughness: 0.15 })));
+      const foil = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.11, 14), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.25 }));
       foil.position.y = 0.35; g.add(foil);
-
-      const label = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.067, 0.067, 0.09, 18),
-        new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.5 })
-      );
+      const label = new THREE.Mesh(new THREE.CylinderGeometry(0.067, 0.067, 0.09, 18), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.5 }));
       label.position.y = 0.11; g.add(label);
       return g;
     }
 
     function buildCelebrationStage(top3) {
-      // Ocisti prethodni podijum
       while (celebrateGroup.children.length > 0) celebrateGroup.remove(celebrateGroup.children[0]);
-      winnerAnimations = [];
-      champagneParticles = [];
-      champagneBottles = [];
+      winnerAnimations = []; champagneParticles = []; champagneBottles = [];
 
-      // Osvetljenje pozornice
       celebrateGroup.add(new THREE.HemisphereLight(0xffffff, 0x222222, 1.3));
-      const spot = new THREE.DirectionalLight(0xfffbeb, 1.8);
-      spot.position.set(2, 6, 4);
-      celebrateGroup.add(spot);
+      const spot = new THREE.DirectionalLight(0xfffbeb, 1.8); spot.position.set(2, 6, 4); celebrateGroup.add(spot);
 
-      // Tamni pod pozornice
-      const stageFloor = new THREE.Mesh(
-        new THREE.CylinderGeometry(3.2, 3.4, 0.18, 36),
-        new THREE.MeshStandardMaterial({ color: 0x171717, metalness: 0.4, roughness: 0.4 })
-      );
-      stageFloor.position.y = -0.09;
-      celebrateGroup.add(stageFloor);
+      const stageFloor = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.4, 0.18, 36), new THREE.MeshStandardMaterial({ color: 0x171717, metalness: 0.4, roughness: 0.4 }));
+      stageFloor.position.y = -0.09; celebrateGroup.add(stageFloor);
 
-      // Konfiguracija 1., 2., 3. mesta
       const specs = [
         { idx: 0, x: 0, h: 0.95, col: 0xeab308, medal: '🥇 1. MESTO' },
         { idx: 1, x: -1.15, h: 0.65, col: 0xd4d4d8, medal: '🥈 2. MESTO' },
@@ -1020,77 +995,51 @@
       specs.forEach((sp) => {
         const entry = top3[sp.idx];
         if (!entry) return;
+        const ped = new THREE.Mesh(new THREE.BoxGeometry(0.95, sp.h, 0.95), new THREE.MeshStandardMaterial({ color: 0x262626, roughness: 0.5 }));
+        ped.position.set(sp.x, sp.h / 2, 0); celebrateGroup.add(ped);
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(0.99, 0.08, 0.99), new THREE.MeshStandardMaterial({ color: sp.col, metalness: 0.85, roughness: 0.2 }));
+        trim.position.set(sp.x, sp.h - 0.04, 0); celebrateGroup.add(trim);
+        const medal = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.04, 24), new THREE.MeshStandardMaterial({ color: sp.col, metalness: 0.9, roughness: 0.2, emissive: sp.col, emissiveIntensity: 0.25 }));
+        medal.rotation.x = Math.PI / 2; medal.position.set(sp.x, sp.h * 0.52, 0.48); celebrateGroup.add(medal);
 
-        // Postolje
-        const pedMat = new THREE.MeshStandardMaterial({ color: 0x262626, roughness: 0.5 });
-        const ped = new THREE.Mesh(new THREE.BoxGeometry(0.95, sp.h, 0.95), pedMat);
-        ped.position.set(sp.x, sp.h / 2, 0);
-        celebrateGroup.add(ped);
-
-        const trim = new THREE.Mesh(
-          new THREE.BoxGeometry(0.99, 0.08, 0.99),
-          new THREE.MeshStandardMaterial({ color: sp.col, metalness: 0.85, roughness: 0.2 })
-        );
-        trim.position.set(sp.x, sp.h - 0.04, 0);
-        celebrateGroup.add(trim);
-
-        // Medalja plocica napred na postolju
-        const medal = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.16, 0.16, 0.04, 24),
-          new THREE.MeshStandardMaterial({ color: sp.col, metalness: 0.9, roughness: 0.2, emissive: sp.col, emissiveIntensity: 0.25 })
-        );
-        medal.rotation.x = Math.PI / 2;
-        medal.position.set(sp.x, sp.h * 0.52, 0.48);
-        celebrateGroup.add(medal);
-
-        // Pobednicki Vortex robot sa njegovim pravim skinom!
         const robot = buildVortex3D(entry.skin, '');
         robot.position.set(sp.x, sp.h, 0);
-        robot.userData.bodyGroup.rotation.y = -Math.PI / 2; // gleda ka kameri (+Z)!
+        robot.userData.bodyGroup.rotation.y = -Math.PI / 2;
         celebrateGroup.add(robot);
 
-        // Natpis mesta + imena iznad robota
         const lbl = makeLabelSprite(`${sp.medal}: ${entry.name}`, 'rgba(10,10,10,0.9)', '#ffffff', 1.55, 0.72);
-        lbl.position.set(sp.x, sp.h + 0.75, 0);
-        celebrateGroup.add(lbl);
+        lbl.position.set(sp.x, sp.h + 0.75, 0); celebrateGroup.add(lbl);
 
-        // Flasa sampanjca pored robota (nagnuta za prskanje!)
         const bottle = makeChampagneBottle();
         bottle.position.set(sp.x + 0.34, sp.h + 0.06, 0.14);
-        bottle.rotation.z = -0.35;
-        bottle.rotation.x = 0.25;
+        bottle.rotation.z = -0.35; bottle.rotation.x = 0.25;
         celebrateGroup.add(bottle);
         champagneBottles.push({ bottle, basePos: bottle.position.clone(), phase: sp.idx * 1.4 });
 
-        // Izvor prskanja pene iz grlica flase
-        const nozzle = new THREE.Vector3(sp.x + 0.47, sp.h + 0.44, 0.22);
-        winnerAnimations.push({ robot, baseY: sp.h, phase: sp.idx * 1.7, nozzle });
+        winnerAnimations.push({ robot, baseY: sp.h, phase: sp.idx * 1.7, nozzle: new THREE.Vector3(sp.x + 0.47, sp.h + 0.44, 0.22) });
       });
 
-      // 180 cestica pene sampanjca + zlatnih konfeta
       const pGeo = new THREE.SphereGeometry(0.028, 6, 6);
       const confettiGeo = new THREE.BoxGeometry(0.055, 0.015, 0.055);
       const colors = [0xfef08a, 0xffffff, 0xfacc15, 0x38bdf8, 0xf43f5e];
-
       for (let i = 0; i < 180; i++) {
         const isFoam = i % 3 !== 0;
-        const mat = new THREE.MeshBasicMaterial({
-          color: isFoam ? (i % 2 === 0 ? 0xffffff : 0xfef9c3) : colors[i % colors.length]
-        });
-        const m = new THREE.Mesh(isFoam ? pGeo : confettiGeo, mat);
+        const m = new THREE.Mesh(isFoam ? pGeo : confettiGeo, new THREE.MeshBasicMaterial({ color: isFoam ? (i % 2 === 0 ? 0xffffff : 0xfef9c3) : colors[i % colors.length] }));
         const src = winnerAnimations[i % Math.max(1, winnerAnimations.length)];
-        const p = {
-          mesh: m,
-          src: src ? src.nozzle : new THREE.Vector3(0, 1, 0),
-          vx: (Math.random() - 0.5) * 1.6,
-          vy: 1.8 + Math.random() * 2.4,
-          vz: (Math.random() - 0.5) * 1.6,
-          life: Math.random()
-        };
-        m.position.copy(p.src);
-        celebrateGroup.add(m);
-        champagneParticles.push(p);
+        const p = { mesh: m, src: src ? src.nozzle : new THREE.Vector3(0, 1, 0), vx: (Math.random() - 0.5) * 1.6, vy: 1.8 + Math.random() * 2.4, vz: (Math.random() - 0.5) * 1.6, life: Math.random() };
+        m.position.copy(p.src); celebrateGroup.add(m); champagneParticles.push(p);
       }
+    }
+
+    function updateRendererSize() {
+      if (!renderer) return;
+      const container = document.getElementById('gameContainer');
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+      camera.aspect = w / h;
+      camera.fov = isHost ? 48 : 54; // siri pogled na malom horizontalnom ekranu telefona!
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
     }
 
     function initMain3D() {
@@ -1101,13 +1050,13 @@
       scene.fog = new THREE.Fog(0x0b0b0c, 28, 60);
       scene.add(celebrateGroup);
 
-      camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 80);
+      camera = new THREE.PerspectiveCamera(54, 1, 0.1, 80);
       renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       container.appendChild(renderer.domElement);
+      updateRendererSize();
 
       scene.add(new THREE.HemisphereLight(0xf8fafc, 0x3b2f24, 1.0));
       const sun = new THREE.DirectionalLight(0xfffbeb, 1.3);
@@ -1119,10 +1068,7 @@
       scene.add(sun);
 
       window.addEventListener('resize', () => {
-        if (!renderer) return;
-        camera.aspect = window.innerWidth / window.innerHeight;
-        camera.updateProjectionMatrix();
-        renderer.setSize(window.innerWidth, window.innerHeight);
+        updateRendererSize();
         checkOrientation();
       });
 
@@ -1134,10 +1080,7 @@
       roomBuilt = true;
       const W = mapCfg.w * 0.01, H = mapCfg.h * 0.01;
 
-      const floor = new THREE.Mesh(
-        new THREE.PlaneGeometry(W, H),
-        new THREE.MeshStandardMaterial({ map: makeWoodFloorTexture(), roughness: 0.62, metalness: 0.06 })
-      );
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshStandardMaterial({ map: makeWoodFloorTexture(), roughness: 0.62, metalness: 0.06 }));
       floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 
       const wallMat = new THREE.MeshStandardMaterial({ map: makeWallTexture(), roughness: 0.92 });
@@ -1180,21 +1123,15 @@
       }
 
       const rg = mapCfg.rug;
-      const rug = new THREE.Mesh(
-        new THREE.BoxGeometry(rg.w * 0.01, 0.02, rg.h * 0.01),
-        new THREE.MeshStandardMaterial({ map: makeRugTexture(), roughness: 0.96 })
-      );
-      rug.position.set(to3DX(rg.x + rg.w / 2), 0.01, to3DZ(rg.y + rg.h / 2));
-      rug.receiveShadow = true; scene.add(rug);
+      const rug = new THREE.Mesh(new THREE.BoxGeometry(rg.w * 0.01, 0.02, rg.h * 0.01), new THREE.MeshStandardMaterial({ map: makeRugTexture(), roughness: 0.96 }));
+      rug.position.set(to3DX(rg.x + rg.w / 2), 0.01, to3DZ(rg.y + rg.h / 2)); rug.receiveShadow = true; scene.add(rug);
 
       const woodMat = new THREE.MeshStandardMaterial({ color: 0x9a6b42, roughness: 0.62 });
       const darkWood = new THREE.MeshStandardMaterial({ color: 0x5c381b, roughness: 0.68 });
       const bookCols = [0xdc2626, 0x2563eb, 0xeab308, 0x16a34a, 0x9333ea];
 
       for (const s of mapCfg.solids) {
-        const sw = s.w * 0.01, sd = s.h * 0.01;
-        const sx = to3DX(s.x + s.w / 2), sz = to3DZ(s.y + s.h / 2);
-
+        const sw = s.w * 0.01, sd = s.h * 0.01, sx = to3DX(s.x + s.w / 2), sz = to3DZ(s.y + s.h / 2);
         if (s.type === 'wardrobe') {
           const body = new THREE.Mesh(new THREE.BoxGeometry(sw, 2.1, sd), darkWood);
           body.position.set(sx, 1.05, sz); body.castShadow = true; body.receiveShadow = true; scene.add(body);
@@ -1240,8 +1177,7 @@
 
       const duvetTex = makeDuvetTexture();
       for (const b of mapCfg.underbeds) {
-        const bw = b.w * 0.01, bd = b.h * 0.01;
-        const bx = to3DX(b.x + b.w / 2), bz = to3DZ(b.y + b.h / 2);
+        const bw = b.w * 0.01, bd = b.h * 0.01, bx = to3DX(b.x + b.w / 2), bz = to3DZ(b.y + b.h / 2);
         for (const lx of [-bw / 2 + 0.14, bw / 2 - 0.14]) {
           for (const lz of [-bd / 2 + 0.14, bd / 2 - 0.14]) {
             const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.34, 10), darkWood);
@@ -1251,8 +1187,7 @@
         const matDuvet = new THREE.MeshStandardMaterial({ map: duvetTex, roughness: 0.85, transparent: true, opacity: 1.0 });
         const matSheet = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.85, transparent: true, opacity: 1.0 });
         const matFrame = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.7, transparent: true, opacity: 1.0 });
-        const frame = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.12, bd), matFrame);
-        frame.position.set(bx, 0.38, bz); scene.add(frame);
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.12, bd), matFrame); frame.position.set(bx, 0.38, bz); scene.add(frame);
         const mattress = new THREE.Mesh(new THREE.BoxGeometry(bw - 0.12, 0.24, bd - 0.12), matDuvet);
         mattress.position.set(bx, 0.54, bz); mattress.castShadow = true; scene.add(mattress);
         const px = b.pillowSide === 'left' ? bx - bw / 2 + 0.52 : bx + bw / 2 - 0.52;
@@ -1262,8 +1197,7 @@
       }
 
       for (const d of mapCfg.underdesks) {
-        const dw = d.w * 0.01, dd = d.h * 0.01;
-        const dx = to3DX(d.x + d.w / 2), dz = to3DZ(d.y + d.h / 2);
+        const dw = d.w * 0.01, dd = d.h * 0.01, dx = to3DX(d.x + d.w / 2), dz = to3DZ(d.y + d.h / 2);
         for (const lx of [-dw / 2 + 0.12, dw / 2 - 0.12]) {
           for (const lz of [-dd / 2 + 0.12, dd / 2 - 0.12]) {
             const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.76, 0.08), darkWood);
@@ -1274,21 +1208,16 @@
         const mLap = new THREE.MeshStandardMaterial({ color: 0x1f2937, transparent: true, opacity: 1.0 });
         const mScr = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.7, transparent: true, opacity: 1.0 });
         const mLamp = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 0.9, transparent: true, opacity: 1.0 });
-        const top = new THREE.Mesh(new THREE.BoxGeometry(dw, 0.09, dd), mTop);
-        top.position.set(dx, 0.80, dz); top.castShadow = true; scene.add(top);
-        const lapBase = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.03, 0.48), mLap);
-        lapBase.position.set(dx, 0.86, dz + 0.1); scene.add(lapBase);
-        const lapScr = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.45, 0.03), mScr);
-        lapScr.position.set(dx, 1.08, dz - 0.12); lapScr.rotation.x = -0.15; scene.add(lapScr);
-        const lamp = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.18, 14), mLamp);
-        lamp.position.set(dx - dw / 2 + 0.45, 1.08, dz - 0.25); scene.add(lamp);
+        const top = new THREE.Mesh(new THREE.BoxGeometry(dw, 0.09, dd), mTop); top.position.set(dx, 0.80, dz); top.castShadow = true; scene.add(top);
+        const lapBase = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.03, 0.48), mLap); lapBase.position.set(dx, 0.86, dz + 0.1); scene.add(lapBase);
+        const lapScr = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.45, 0.03), mScr); lapScr.position.set(dx, 1.08, dz - 0.12); lapScr.rotation.x = -0.15; scene.add(lapScr);
+        const lamp = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.18, 14), mLamp); lamp.position.set(dx - dw / 2 + 0.45, 1.08, dz - 0.25); scene.add(lamp);
         fadeZones.push({ raw: d, mats: [mTop, mLap, mScr, mLamp], hostOp: 0.58 });
       }
 
       const matTex = makeDoormatTexture();
       for (const om of mapCfg.undermats) {
-        const ow = om.w * 0.01, od = om.h * 0.01;
-        const ox = to3DX(om.x + om.w / 2), oz = to3DZ(om.y + om.h / 2);
+        const ow = om.w * 0.01, od = om.h * 0.01, ox = to3DX(om.x + om.w / 2), oz = to3DZ(om.y + om.h / 2);
         const mMat = new THREE.MeshStandardMaterial({ map: matTex, roughness: 0.95, transparent: true, opacity: 1.0 });
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(ow, 0.05, od), mMat);
         mesh.position.set(ox, 0.16, oz); mesh.rotation.z = 0.04; mesh.castShadow = true; scene.add(mesh);
@@ -1332,7 +1261,6 @@
       }
     }
 
-    // ================= HORIZONTALNA PROVERA ZA TELEFON =================
     function checkOrientation() {
       const ov = document.getElementById('rotateOverlay');
       const inGame = document.getElementById('gameScreen').style.display === 'block';
@@ -1340,17 +1268,32 @@
         ov.style.display = 'flex';
       } else {
         ov.style.display = 'none';
+        setTimeout(() => { window.scrollTo(0, 1); updateRendererSize(); }, 100);
       }
     }
     window.addEventListener('orientationchange', checkOrientation);
 
-    function tryLockLandscape() {
+    function enterFullscreenAndLandscape() {
+      const el = document.documentElement;
+      const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+      if (req) {
+        try {
+          const p = req.call(el);
+          if (p && p.then) {
+            p.then(() => {
+              if (screen.orientation && screen.orientation.lock) {
+                screen.orientation.lock('landscape').catch(() => {});
+              }
+              updateRendererSize();
+            }).catch(() => {});
+          }
+        } catch (e) {}
+      }
       if (screen.orientation && screen.orientation.lock) {
         screen.orientation.lock('landscape').catch(() => {});
       }
     }
 
-    // ================= ULAZAK U IGRU / TAJNI HOST URL (?host=1) =================
     function enterGameScreen() {
       if (prevRenderer) { prevRenderer.dispose(); prevRenderer = null; }
       document.getElementById('lobby').style.display = 'none';
@@ -1360,13 +1303,14 @@
     }
 
     document.getElementById('btnJoin').onclick = () => {
-      tryLockLandscape();
+      enterFullscreenAndLandscape();
       socket.emit('joinPlayer', { name: document.getElementById('playerName').value, skin: selectedSkin });
     };
+    document.getElementById('btnFullscreen').onclick = enterFullscreenAndLandscape;
+
     socket.on('joined', ({ id }) => { myId = id; isHost = false; enterGameScreen(); });
     socket.on('joinError', (msg) => alert(msg));
 
-    // Host mode dostupan ISKLJUCIVO preko ?host=1 u linku + PIN!
     if (new URLSearchParams(window.location.search).get('host') === '1') {
       setTimeout(() => {
         const pin = prompt('Unesi Host PIN (2026):', '');
@@ -1381,7 +1325,9 @@
       document.getElementById('joystickZone').style.display = 'none';
       document.getElementById('turboBtn').style.display = 'none';
       document.getElementById('btnCamToggle').style.display = 'none';
+      document.getElementById('btnFullscreen').style.display = 'none';
       document.getElementById('hostControls').style.display = 'flex';
+      updateRendererSize();
     });
 
     document.getElementById('btnHostStart').onclick = () => socket.emit('hostStart');
@@ -1406,16 +1352,13 @@
     });
 
     socket.on('roundStarted', () => {
-      celebrationActive = false;
-      celebrateGroup.visible = false;
+      celebrationActive = false; celebrateGroup.visible = false;
       document.getElementById('celebrateUI').style.display = 'none';
-      setGameplayUI(true);
-      camTarget.initialized = false;
+      setGameplayUI(true); camTarget.initialized = false;
     });
 
     socket.on('roundReset', () => {
-      celebrationActive = false;
-      celebrateGroup.visible = false;
+      celebrationActive = false; celebrateGroup.visible = false;
       document.getElementById('celebrateUI').style.display = 'none';
       setGameplayUI(true);
     });
@@ -1423,14 +1366,12 @@
     socket.on('roundEnded', ({ leaderboard }) => {
       const top3 = leaderboard.slice(0, 3);
       buildCelebrationStage(top3);
-      celebrationActive = true;
-      celebrateGroup.visible = true;
+      celebrationActive = true; celebrateGroup.visible = true;
       setGameplayUI(false);
       document.getElementById('statusBanner').style.display = 'none';
       document.getElementById('slowToast').style.display = 'none';
 
-      const badges = document.getElementById('celBadges');
-      badges.innerHTML = top3.map((e, i) => {
+      document.getElementById('celBadges').innerHTML = top3.map((e, i) => {
         const cls = i === 0 ? 'g1' : (i === 1 ? 'g2' : 'g3');
         const med = i === 0 ? '🥇' : (i === 1 ? '🥈' : '🥉');
         return `<div class="cel-badge ${cls}">${med} ${e.rank}. ${e.name} — ${e.score}p</div>`;
@@ -1476,7 +1417,6 @@
       }
     });
 
-    // ================= KONTROLE =================
     let inputX = 0, inputY = 0, joyTouchId = null;
     const joyZone = document.getElementById('joystickZone');
     const joyKnob = document.getElementById('joystickKnob');
@@ -1485,7 +1425,7 @@
     function updateJoy(clientX, clientY) {
       const rect = joyZone.getBoundingClientRect();
       const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
-      const maxR = rect.width / 2 - 14;
+      const maxR = rect.width / 2 - 12;
       let dx = clientX - cx, dy = clientY - cy;
       const dist = Math.hypot(dx, dy);
       if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
@@ -1541,7 +1481,6 @@
       return a + diff * t;
     }
 
-    // ================= GLATKI 60 FPS RENDER LOOP =================
     let lastFrameMs = performance.now();
     function animate(nowMs) {
       requestAnimationFrame(animate);
@@ -1559,7 +1498,6 @@
 
       if (!renderer || !scene || !mapCfg || document.getElementById('gameScreen').style.display !== 'block') return;
 
-      // ===== AKO JE KRAJ RUNDE -> ANIMACIJA PROSLAVE I SAMPANJCA =====
       if (celebrationActive) {
         const t = nowMs * 0.001;
         winnerAnimations.forEach((w) => {
@@ -1578,28 +1516,21 @@
         for (const cp of champagneParticles) {
           cp.life += dt * 0.95;
           if (cp.life >= 1) {
-            cp.life = 0;
-            cp.mesh.position.copy(cp.src);
-            cp.vx = (Math.random() - 0.5) * 1.4;
-            cp.vy = 1.9 + Math.random() * 2.2;
-            cp.vz = (Math.random() - 0.5) * 1.4;
+            cp.life = 0; cp.mesh.position.copy(cp.src);
+            cp.vx = (Math.random() - 0.5) * 1.4; cp.vy = 1.9 + Math.random() * 2.2; cp.vz = (Math.random() - 0.5) * 1.4;
           } else {
             cp.vy -= 4.8 * dt;
-            cp.mesh.position.x += cp.vx * dt;
-            cp.mesh.position.y += cp.vy * dt;
-            cp.mesh.position.z += cp.vz * dt;
-            cp.mesh.rotation.x += 5 * dt;
-            cp.mesh.rotation.y += 4 * dt;
+            cp.mesh.position.x += cp.vx * dt; cp.mesh.position.y += cp.vy * dt; cp.mesh.position.z += cp.vz * dt;
+            cp.mesh.rotation.x += 5 * dt; cp.mesh.rotation.y += 4 * dt;
           }
         }
 
-        camera.position.set(Math.sin(t * 0.35) * 0.45, 101.45, 3.85);
+        camera.position.set(Math.sin(t * 0.35) * 0.45, 101.45, 4.1);
         camera.lookAt(0, 100.75, 0);
         renderer.render(scene, camera);
         return;
       }
 
-      // ===== GLATKA VOZNJA U STUDENTSKOJ SOBI =====
       const pLerp = 1 - Math.exp(-15 * dt);
       const aliveIds = new Set();
 
@@ -1608,8 +1539,7 @@
         let mesh = playerMeshes.get(p.id);
         if (!mesh) {
           mesh = buildVortex3D(p.sk, p.n);
-          scene.add(mesh);
-          playerMeshes.set(p.id, mesh);
+          scene.add(mesh); playerMeshes.set(p.id, mesh);
         }
         let sp = smoothPos.get(p.id);
         if (!sp) { sp = { x: p.x, y: p.y, rot: -p.a }; smoothPos.set(p.id, sp); }
@@ -1660,7 +1590,6 @@
         fz.mats.forEach(m => { m.opacity += (targetOp - m.opacity) * 0.2; });
       }
 
-      // Kruta glatka kamera (position i lookAt prate istu glatku tacku -> ZERO drhtanja!)
       if (isHost) {
         const aspect = window.innerWidth / window.innerHeight;
         const distScale = aspect < 1.5 ? 1.22 : 1.0;
@@ -1668,15 +1597,13 @@
         camera.lookAt(0, 0, 0.8);
       } else if (mePos) {
         const mx = to3DX(mePos.x), mz = to3DZ(mePos.y);
-        if (!camTarget.initialized) {
-          camTarget.x = mx; camTarget.z = mz; camTarget.initialized = true;
-        }
+        if (!camTarget.initialized) { camTarget.x = mx; camTarget.z = mz; camTarget.initialized = true; }
         const cLerp = 1 - Math.exp(-9 * dt);
         camTarget.x += (mx - camTarget.x) * cLerp;
         camTarget.z += (mz - camTarget.z) * cLerp;
 
-        const offY = camMode === 0 ? 4.3 : 7.5;
-        const offZ = camMode === 0 ? 3.9 : 6.6;
+        const offY = camMode === 0 ? 5.2 : 8.4;
+        const offZ = camMode === 0 ? 4.4 : 7.0;
         camera.position.set(camTarget.x, offY, camTarget.z + offZ);
         camera.lookAt(camTarget.x, 0.14, camTarget.z);
       } else {
