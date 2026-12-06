@@ -1,0 +1,409 @@
+
+const express = require('express');
+const http = require('http');
+const { Server } = require('socket.io');
+const path = require('path');
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, {
+  pingInterval: 10000,
+  pingTimeout: 10000
+});
+
+app.use(express.static(path.join(__dirname, 'public')));
+
+// ================= KONFIGURACIJA VELIKE SOBE (3400 x 2400) =================
+const HOST_PIN = '2026';
+const ROUND_SECONDS = 100;
+const MAX_PLAYERS = 50;
+
+const MAP_W = 3400;
+const MAP_H = 2400;
+const PLAYER_R = 24;
+const BASE_SPEED = 365;
+const TURBO_SPEED = 580;
+const SLOW_SPEED = 185;
+const MAX_ITEMS = 240;
+
+const SOLIDS = [
+  { x: 45, y: 740, w: 150, h: 440, type: 'wardrobe' },
+  { x: 45, y: 1320, w: 150, h: 360, type: 'bookshelf' },
+  { x: 3205, y: 540, w: 145, h: 145, type: 'fridge' },
+  { x: 3205, y: 1620, w: 150, h: 320, type: 'bookshelf' },
+  { x: 1560, y: 1115, w: 280, h: 170, type: 'table' },
+  { x: 1210, y: 1140, w: 115, h: 115, type: 'beanbag', color: '#404040' },
+  { x: 2075, y: 1140, w: 115, h: 115, type: 'beanbag', color: '#262626' },
+  { x: 1642, y: 845, w: 115, h: 115, type: 'beanbag', color: '#525252' },
+  { x: 1642, y: 1440, w: 115, h: 115, type: 'beanbag', color: '#1e293b' },
+  { x: 645, y: 115, w: 85, h: 85, type: 'plant' },
+  { x: 2670, y: 115, w: 85, h: 85, type: 'plant' },
+  { x: 645, y: 2200, w: 85, h: 85, type: 'plant' },
+  { x: 2670, y: 2200, w: 85, h: 85, type: 'plant' }
+];
+
+const UNDERBEDS = [
+  { x: 120, y: 110, w: 460, h: 240, pillowSide: 'left' },
+  { x: 120, y: 2050, w: 460, h: 240, pillowSide: 'left' },
+  { x: 2820, y: 110, w: 460, h: 240, pillowSide: 'right' },
+  { x: 2820, y: 2050, w: 460, h: 240, pillowSide: 'right' }
+];
+
+const UNDERDESKS = [
+  { x: 840, y: 105, w: 430, h: 180 },
+  { x: 2130, y: 105, w: 430, h: 180 },
+  { x: 840, y: 2115, w: 430, h: 180 },
+  { x: 2130, y: 2115, w: 430, h: 180 }
+];
+
+const UNDERMATS = [
+  { x: 3255, y: 1090, w: 110, h: 220 },
+  { x: 1610, y: 95, w: 180, h: 115 }
+];
+
+const HAZARDS = [
+  { x: 740, y: 580, r: 34, type: 'cable' },
+  { x: 2660, y: 580, r: 34, type: 'sock' },
+  { x: 740, y: 1820, r: 34, type: 'sock' },
+  { x: 2660, y: 1820, r: 34, type: 'cable' },
+  { x: 1700, y: 540, r: 34, type: 'cable' },
+  { x: 1700, y: 1860, r: 34, type: 'sock' },
+  { x: 560, y: 1200, r: 34, type: 'cable' },
+  { x: 2840, y: 1200, r: 34, type: 'sock' }
+];
+
+const MAP_CONFIG = {
+  w: MAP_W,
+  h: MAP_H,
+  playerR: PLAYER_R,
+  solids: SOLIDS,
+  underbeds: UNDERBEDS,
+  underdesks: UNDERDESKS,
+  undermats: UNDERMATS,
+  hazards: HAZARDS,
+  rug: { x: 1080, y: 780, w: 1240, h: 840 },
+  radiators: [
+    { x: 1350, y: 14, w: 170, h: 24 },
+    { x: 1880, y: 14, w: 170, h: 24 }
+  ]
+};
+
+let gameState = 'lobby';
+let timeLeft = ROUND_SECONDS;
+let roundEndTime = 0;
+let players = new Map();
+let items = [];
+let nextItemId = 1;
+
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
+
+function circleRectCollide(cx, cy, cr, rx, ry, rw, rh) {
+  const closestX = clamp(cx, rx, rx + rw);
+  const closestY = clamp(cy, ry, ry + rh);
+  const dx = cx - closestX;
+  const dy = cy - closestY;
+  return dx * dx + dy * dy < cr * cr;
+}
+
+function resolveCircleRect(p, r) {
+  const closestX = clamp(p.x, r.x, r.x + r.w);
+  const closestY = clamp(p.y, r.y, r.y + r.h);
+  const dx = p.x - closestX;
+  const dy = p.y - closestY;
+  const distSq = dx * dx + dy * dy;
+
+  if (distSq < PLAYER_R * PLAYER_R) {
+    const dist = Math.sqrt(distSq);
+    if (dist === 0) {
+      const leftPen = p.x - r.x;
+      const rightPen = r.x + r.w - p.x;
+      const topPen = p.y - r.y;
+      const botPen = r.y + r.h - p.y;
+      const m = Math.min(leftPen, rightPen, topPen, botPen);
+      if (m === leftPen) p.x = r.x - PLAYER_R;
+      else if (m === rightPen) p.x = r.x + r.w + PLAYER_R;
+      else if (m === topPen) p.y = r.y - PLAYER_R;
+      else p.y = r.y + r.h + PLAYER_R;
+    } else {
+      const overlap = PLAYER_R - dist;
+      p.x += (dx / dist) * overlap;
+      p.y += (dy / dist) * overlap;
+    }
+  }
+}
+
+function isInsideSolid(x, y, radius) {
+  if (x < radius + 34 || x > MAP_W - radius - 34 || y < radius + 48 || y > MAP_H - radius - 34) {
+    return true;
+  }
+  for (const s of SOLIDS) {
+    if (circleRectCollide(x, y, radius, s.x, s.y, s.w, s.h)) return true;
+  }
+  return false;
+}
+
+function isUnderSecretZone(x, y) {
+  for (const z of [...UNDERBEDS, ...UNDERDESKS, ...UNDERMATS]) {
+    if (x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h) return true;
+  }
+  return false;
+}
+
+function getSafeSpawn() {
+  for (let i = 0; i < 80; i++) {
+    const x = 260 + Math.random() * (MAP_W - 520);
+    const y = 340 + Math.random() * (MAP_H - 680);
+    if (!isInsideSolid(x, y, PLAYER_R + 18)) return { x, y };
+  }
+  return { x: 900, y: 1200 };
+}
+
+function spawnItem() {
+  const roll = Math.random();
+  if (roll < 0.34) {
+    const zones = [...UNDERBEDS, ...UNDERDESKS, ...UNDERMATS];
+    const z = zones[Math.floor(Math.random() * zones.length)];
+    const x = z.x + 25 + Math.random() * (z.w - 50);
+    const y = z.y + 25 + Math.random() * (z.h - 50);
+    items.push({ id: nextItemId++, x, y, type: 'gold', pts: 3, r: 15 });
+    return;
+  }
+
+  let type = 'dust', pts = 1, r = 12;
+  if (roll < 0.41) { type = 'turbo'; pts = 3; r = 16; }
+  else if (roll < 0.58) { type = 'paper'; pts = 2; r = 13; }
+  else if (roll < 0.74) { type = 'crumbs'; pts = 2; r = 13; }
+
+  for (let tries = 0; tries < 25; tries++) {
+    const x = 80 + Math.random() * (MAP_W - 160);
+    const y = 80 + Math.random() * (MAP_H - 160);
+    if (!isInsideSolid(x, y, r + 10)) {
+      if (type === 'dust' && isUnderSecretZone(x, y)) {
+        type = 'gold'; pts = 3; r = 15;
+      }
+      items.push({ id: nextItemId++, x, y, type, pts, r });
+      return;
+    }
+  }
+}
+
+function refillItems() {
+  while (items.length < MAX_ITEMS) spawnItem();
+}
+refillItems();
+
+function getLeaderboard() {
+  return Array.from(players.values())
+    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
+    .map((p, idx) => ({
+      rank: idx + 1, id: p.id, name: p.name, score: p.score, skin: p.skin
+    }));
+}
+
+function sanitizeSkin(raw) {
+  const s = raw && typeof raw === 'object' ? raw : {};
+  return {
+    color: typeof s.color === 'string' ? s.color.slice(0, 20) : '#181818',
+    pattern: typeof s.pattern === 'string' ? s.pattern.slice(0, 20) : 'vortex',
+    hat: typeof s.hat === 'string' ? s.hat.slice(0, 20) : 'none',
+    glasses: typeof s.glasses === 'string' ? s.glasses.slice(0, 20) : 'none'
+  };
+}
+
+io.on('connection', (socket) => {
+  socket.emit('mapInit', {
+    map: MAP_CONFIG,
+    state: gameState,
+    timeLeft: Math.ceil(timeLeft)
+  });
+
+  socket.on('joinPlayer', (payload) => {
+    if (players.size >= MAX_PLAYERS && !players.has(socket.id)) {
+      socket.emit('joinError', 'Soba je trenutno puna!');
+      return;
+    }
+    const cleanName = String(payload?.name || '')
+      .trim()
+      .replace(/[<>]/g, '')
+      .slice(0, 14) || `Vortex #${Math.floor(10 + Math.random() * 89)}`;
+
+    const pos = getSafeSpawn();
+    players.set(socket.id, {
+      id: socket.id,
+      name: cleanName,
+      x: pos.x,
+      y: pos.y,
+      angle: Math.random() * Math.PI * 2,
+      ix: 0,
+      iy: 0,
+      score: 0,
+      turboCharge: 45,
+      turboUntil: 0,
+      slowUntil: 0,
+      slowCooldown: 0,
+      skin: sanitizeSkin(payload?.skin)
+    });
+    socket.emit('joined', { id: socket.id, playerCount: players.size });
+  });
+
+  socket.on('joinHost', (pin) => {
+    if (String(pin) === HOST_PIN) {
+      socket.data.isHost = true;
+      socket.emit('hostVerified', true);
+    } else {
+      socket.emit('hostVerified', false);
+    }
+  });
+
+  socket.on('input', (data) => {
+    const p = players.get(socket.id);
+    if (!p || !data) return;
+    let dx = Number(data.dx) || 0;
+    let dy = Number(data.dy) || 0;
+    const mag = Math.hypot(dx, dy);
+    if (mag > 1) { dx /= mag; dy /= mag; }
+    p.ix = dx;
+    p.iy = dy;
+  });
+
+  socket.on('activateTurbo', () => {
+    const p = players.get(socket.id);
+    if (!p) return;
+    const now = Date.now();
+    if (p.turboCharge >= 100 && now > p.turboUntil) {
+      p.turboCharge = 0;
+      p.turboUntil = now + 3400;
+      p.slowUntil = 0;
+    }
+  });
+
+  socket.on('hostStart', () => {
+    if (!socket.data.isHost) return;
+    gameState = 'playing';
+    timeLeft = ROUND_SECONDS;
+    roundEndTime = Date.now() + ROUND_SECONDS * 1000;
+    items = [];
+    refillItems();
+
+    for (const p of players.values()) {
+      const pos = getSafeSpawn();
+      p.x = pos.x; p.y = pos.y;
+      p.score = 0; p.turboCharge = 40; p.turboUntil = 0; p.slowUntil = 0;
+    }
+    io.emit('roundStarted', { timeLeft: ROUND_SECONDS });
+  });
+
+  socket.on('hostReset', () => {
+    if (!socket.data.isHost) return;
+    gameState = 'lobby';
+    timeLeft = ROUND_SECONDS;
+    items = [];
+    refillItems();
+    for (const p of players.values()) {
+      p.score = 0; p.turboCharge = 45; p.turboUntil = 0; p.slowUntil = 0;
+    }
+    io.emit('roundReset');
+  });
+
+  socket.on('disconnect', () => {
+    players.delete(socket.id);
+  });
+});
+
+// ================= GAME LOOP (30 FPS za glatko kretanje bez seckanja) =================
+const DT = 0.033;
+setInterval(() => {
+  const now = Date.now();
+
+  if (gameState === 'playing') {
+    timeLeft = Math.max(0, (roundEndTime - now) / 1000);
+    if (timeLeft <= 0) {
+      gameState = 'ended';
+      io.emit('roundEnded', { leaderboard: getLeaderboard() });
+    }
+  }
+
+  const pArr = Array.from(players.values());
+
+  for (const p of pArr) {
+    const isTurbo = now < p.turboUntil;
+    const isSlow = !isTurbo && now < p.slowUntil;
+    const speed = isTurbo ? TURBO_SPEED : (isSlow ? SLOW_SPEED : BASE_SPEED);
+
+    if (Math.abs(p.ix) > 0.05 || Math.abs(p.iy) > 0.05) {
+      p.x += p.ix * speed * DT;
+      p.y += p.iy * speed * DT;
+      p.angle = Math.atan2(p.iy, p.ix);
+    }
+
+    p.x = clamp(p.x, PLAYER_R + 28, MAP_W - PLAYER_R - 28);
+    p.y = clamp(p.y, PLAYER_R + 42, MAP_H - PLAYER_R - 28);
+
+    for (const s of SOLIDS) {
+      resolveCircleRect(p, s);
+    }
+
+    if (!isTurbo && now > p.slowCooldown) {
+      for (const h of HAZARDS) {
+        if (Math.hypot(p.x - h.x, p.y - h.y) < PLAYER_R + h.r - 8) {
+          p.slowUntil = now + 900;
+          p.slowCooldown = now + 2600;
+          break;
+        }
+      }
+    }
+  }
+
+  for (let i = 0; i < pArr.length; i++) {
+    for (let j = i + 1; j < pArr.length; j++) {
+      const a = pArr[i], b = pArr[j];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const dist = Math.hypot(dx, dy);
+      const minD = PLAYER_R * 2;
+      if (dist > 0 && dist < minD) {
+        const push = (minD - dist) * 0.5;
+        const nx = dx / dist, ny = dy / dist;
+        a.x -= nx * push; a.y -= ny * push;
+        b.x += nx * push; b.y += ny * push;
+      }
+    }
+  }
+
+  for (let idx = items.length - 1; idx >= 0; idx--) {
+    const it = items[idx];
+    for (const p of pArr) {
+      const isTurbo = now < p.turboUntil;
+      const pickupR = isTurbo ? PLAYER_R + 30 : PLAYER_R + 8;
+      if (Math.hypot(p.x - it.x, p.y - it.y) < pickupR + it.r) {
+        if (gameState === 'playing') p.score += it.pts;
+        if (it.type === 'turbo') {
+          p.turboCharge = 100;
+          p.turboUntil = now + 3400;
+        } else {
+          p.turboCharge = Math.min(100, p.turboCharge + it.pts * 10);
+        }
+        items.splice(idx, 1);
+        break;
+      }
+    }
+  }
+  refillItems();
+
+  io.emit('state', {
+    st: gameState,
+    t: Math.ceil(timeLeft),
+    p: pArr.map((p) => ({
+      id: p.id, n: p.name, x: Math.round(p.x), y: Math.round(p.y),
+      a: Number(p.angle.toFixed(2)), s: p.score, tc: Math.round(p.turboCharge),
+      tb: now < p.turboUntil ? 1 : 0, sl: now < p.slowUntil ? 1 : 0, sk: p.skin
+    })),
+    it: items.map((i) => ({ x: Math.round(i.x), y: Math.round(i.y), tp: i.type }))
+  });
+}, 33);
+
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => {
+  console.log(`Vortex 3D Arena radi na portu ${PORT}`);
+});
