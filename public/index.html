@@ -18,7 +18,6 @@
       user-select: none; -webkit-user-select: none;
     }
 
-    /* ===== LOBBY ===== */
     #lobby {
       width: 100%; height: 100dvh;
       overflow-y: auto; touch-action: pan-y;
@@ -92,7 +91,6 @@
       font-size: 15px; font-weight: 900; letter-spacing: 1px; cursor: pointer;
     }
 
-    /* ===== GAME SCREEN ===== */
     #gameScreen { display: none; position: relative; width: 100%; height: 100dvh; overflow: hidden; }
     #gameContainer { width: 100%; height: 100%; position: relative; }
 
@@ -105,7 +103,6 @@
     .pill {
       background: rgba(12, 12, 12, 0.80);
       border: 1px solid rgba(255,255,255,0.18);
-      backdrop-filter: blur(8px);
       padding: 6px 10px; border-radius: 10px;
       font-size: 12px; font-weight: 700;
     }
@@ -135,7 +132,6 @@
       position: absolute; top: 44px; right: 10px;
       width: 170px; background: rgba(12,12,12,0.75);
       border: 1px solid rgba(255,255,255,0.15);
-      backdrop-filter: blur(6px);
       border-radius: 10px; padding: 6px 8px;
       pointer-events: none; font-size: 11px; z-index: 10;
     }
@@ -175,7 +171,6 @@
     }
     @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.06); } }
 
-    /* Ekstra kompaktan HUD na telefonima u horizontalnom polozaju (maksimalan prostor za igru!) */
     @media (orientation: landscape) and (max-height: 520px) {
       .hud-top { top: 5px; left: 8px; right: 8px; }
       .pill { padding: 4px 8px; font-size: 11px; border-radius: 8px; }
@@ -217,8 +212,7 @@
     .cel-header {
       text-align: center;
       background: rgba(10, 10, 10, 0.72); border: 1px solid rgba(255,255,255,0.18);
-      backdrop-filter: blur(6px); border-radius: 14px;
-      padding: 6px 14px; align-self: center;
+      border-radius: 14px; padding: 6px 14px; align-self: center;
     }
     .cel-header h2 { margin: 0; font-size: 17px; font-weight: 900; letter-spacing: 1px; color: #facc15; }
     .cel-header p { margin: 2px 0 0; font-size: 11px; color: #e5e5e5; }
@@ -339,7 +333,10 @@
   <script type="module">
     import * as THREE from 'three';
 
-    const socket = window.io();
+    // Samo WebSocket (bez sporog long-pollinga)
+    const socket = window.io({ transports: ['websocket'] });
+
+    const IS_MOBILE = window.matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
     const COLORS = [
       { id: '#181818', name: 'Crna' },
@@ -399,14 +396,53 @@
       glasses: 'cyber'
     };
 
+    // ================= POMOCNO: KES GEOMETRIJA (ista geometrija se deli izmedju svih robota) =================
+    const _gc = new Map();
+    function cachedGeo(Ctor) {
+      return (...a) => {
+        const k = Ctor.name + JSON.stringify(a);
+        let g = _gc.get(k);
+        if (!g) { g = new Ctor(...a); _gc.set(k, g); }
+        return g;
+      };
+    }
+    const CylG = cachedGeo(THREE.CylinderGeometry);
+    const SphG = cachedGeo(THREE.SphereGeometry);
+    const TorG = cachedGeo(THREE.TorusGeometry);
+    const BoxG = cachedGeo(THREE.BoxGeometry);
+    const ConG = cachedGeo(THREE.ConeGeometry);
+
+    let CHASSIS_GEO = null;
+    function getChassisGeo(R, H) {
+      if (!CHASSIS_GEO) {
+        const pts = [
+          new THREE.Vector2(0.0, 0.006),
+          new THREE.Vector2(R * 0.90, 0.006),
+          new THREE.Vector2(R * 0.98, 0.03),
+          new THREE.Vector2(R, 0.065),
+          new THREE.Vector2(R, H * 0.84),
+          new THREE.Vector2(R * 0.94, H),
+          new THREE.Vector2(0.0, H)
+        ];
+        CHASSIS_GEO = new THREE.LatheGeometry(pts, 28);
+      }
+      return CHASSIS_GEO;
+    }
+
+    // Mrlja umesto pravih senki (jeftino!)
+    const BLOB_GEO = new THREE.CircleGeometry(0.30, 20);
+    const BLOB_MAT = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false });
+
+    // ================= TEKSTURE =================
     const lidTexCache = new Map();
     function makeLidTexture(colorHex, pattern) {
       const key = `${colorHex}_${pattern}`;
       if (lidTexCache.has(key)) return lidTexCache.get(key);
 
       const c = document.createElement('canvas');
-      c.width = 512; c.height = 512;
+      c.width = 256; c.height = 256;
       const g = c.getContext('2d');
+      g.scale(0.5, 0.5);
       g.fillStyle = colorHex; g.fillRect(0, 0, 512, 512);
 
       const hex = colorHex.replace('#', '');
@@ -589,76 +625,66 @@
     const HEART_GEO = makeHeartGeo();
     const STAR_GEO = makeStarGeo();
 
-    function buildVortex3D(skin, nameText) {
+    // ================= VORTEX MODEL (lite = pojednostavljen za projektor) =================
+    function buildVortex3D(skin, nameText, lite = false) {
       const root = new THREE.Group();
       const bodyGroup = new THREE.Group();
       root.add(bodyGroup);
 
+      const blob = new THREE.Mesh(BLOB_GEO, BLOB_MAT);
+      blob.rotation.x = -Math.PI / 2;
+      blob.position.y = 0.035;
+      root.add(blob);
+
       const R = 0.24, H = 0.175;
-      const pts = [
-        new THREE.Vector2(0.0, 0.006),
-        new THREE.Vector2(R * 0.90, 0.006),
-        new THREE.Vector2(R * 0.98, 0.03),
-        new THREE.Vector2(R, 0.065),
-        new THREE.Vector2(R, H * 0.84),
-        new THREE.Vector2(R * 0.94, H),
-        new THREE.Vector2(0.0, H)
-      ];
+
       const chassisMat = new THREE.MeshStandardMaterial({ color: 0x262626, metalness: 0.75, roughness: 0.28 });
-      const chassis = new THREE.Mesh(new THREE.LatheGeometry(pts, 32), chassisMat);
-      chassis.castShadow = true; chassis.receiveShadow = true;
-      bodyGroup.add(chassis);
+      bodyGroup.add(new THREE.Mesh(getChassisGeo(R, H), chassisMat));
 
-      const rubberRing = new THREE.Mesh(
-        new THREE.TorusGeometry(R * 0.99, 0.014, 8, 32),
-        new THREE.MeshStandardMaterial({ color: 0x0f0f0f, roughness: 0.85 })
-      );
-      rubberRing.rotation.x = Math.PI / 2; rubberRing.position.y = 0.035; bodyGroup.add(rubberRing);
+      if (!lite) {
+        const rubberRing = new THREE.Mesh(TorG(R * 0.99, 0.014, 8, 28), new THREE.MeshStandardMaterial({ color: 0x0f0f0f, roughness: 0.85 }));
+        rubberRing.rotation.x = Math.PI / 2; rubberRing.position.y = 0.035; bodyGroup.add(rubberRing);
 
-      const chromeRim = new THREE.Mesh(
-        new THREE.TorusGeometry(R * 0.91, 0.008, 8, 32),
-        new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.9, roughness: 0.18 })
-      );
-      chromeRim.rotation.x = Math.PI / 2; chromeRim.position.y = H + 0.003; bodyGroup.add(chromeRim);
+        const chromeRim = new THREE.Mesh(TorG(R * 0.91, 0.008, 8, 28), new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.9, roughness: 0.18 }));
+        chromeRim.rotation.x = Math.PI / 2; chromeRim.position.y = H + 0.003; bodyGroup.add(chromeRim);
+      }
 
       const lidMat = new THREE.MeshStandardMaterial({
         map: makeLidTexture(skin.color || '#181818', skin.pattern || 'vortex'),
         metalness: 0.35, roughness: 0.16
       });
-      const lidMesh = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.90, R * 0.90, 0.01, 32), lidMat);
+      const lidMesh = new THREE.Mesh(CylG(R * 0.90, R * 0.90, 0.01, 28), lidMat);
       lidMesh.position.y = H + 0.002; bodyGroup.add(lidMesh);
 
       const ledMat = new THREE.MeshStandardMaterial({ color: 0x60a5fa, emissive: 0x3b82f6, emissiveIntensity: 1.4 });
-      const ledRing = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.006, 8, 24), ledMat);
+      const ledRing = new THREE.Mesh(TorG(0.036, 0.006, 8, 20), ledMat);
       ledRing.rotation.x = Math.PI / 2; ledRing.position.y = H + 0.01; bodyGroup.add(ledRing);
-      const centerBtn = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.028, 0.028, 0.012, 20),
-        new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.8, roughness: 0.2 })
-      );
-      centerBtn.position.y = H + 0.008; bodyGroup.add(centerBtn);
-
-      const sensor = new THREE.Mesh(
-        new THREE.BoxGeometry(0.03, 0.05, 0.13),
-        new THREE.MeshStandardMaterial({ color: 0x050505, metalness: 0.9, roughness: 0.1 })
-      );
-      sensor.position.set(R * 0.97, 0.065, 0); bodyGroup.add(sensor);
 
       const brushes = [];
-      const brushMat = new THREE.MeshStandardMaterial({ color: 0xa1a1aa });
-      for (const side of [-1, 1]) {
-        const bg = new THREE.Group();
-        bg.position.set(R * 0.72, 0.014, side * R * 0.68);
-        bg.add(new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.015, 10), chassisMat));
-        for (let b = 0; b < 3; b++) {
-          const bristle = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.008, 0.012), brushMat);
-          const ang = (b * Math.PI * 2) / 3;
-          bristle.rotation.y = ang;
-          bristle.position.set(Math.cos(ang) * 0.05, 0, -Math.sin(ang) * 0.05);
-          bg.add(bristle);
+      if (!lite) {
+        const centerBtn = new THREE.Mesh(CylG(0.028, 0.028, 0.012, 16), new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.8, roughness: 0.2 }));
+        centerBtn.position.y = H + 0.008; bodyGroup.add(centerBtn);
+
+        const sensor = new THREE.Mesh(BoxG(0.03, 0.05, 0.13), new THREE.MeshStandardMaterial({ color: 0x050505, metalness: 0.9, roughness: 0.1 }));
+        sensor.position.set(R * 0.97, 0.065, 0); bodyGroup.add(sensor);
+
+        const brushMat = new THREE.MeshStandardMaterial({ color: 0xa1a1aa });
+        for (const side of [-1, 1]) {
+          const bg = new THREE.Group();
+          bg.position.set(R * 0.72, 0.014, side * R * 0.68);
+          bg.add(new THREE.Mesh(CylG(0.018, 0.018, 0.015, 10), chassisMat));
+          for (let b = 0; b < 3; b++) {
+            const bristle = new THREE.Mesh(BoxG(0.115, 0.008, 0.012), brushMat);
+            const ang = (b * Math.PI * 2) / 3;
+            bristle.rotation.y = ang;
+            bristle.position.set(Math.cos(ang) * 0.05, 0, -Math.sin(ang) * 0.05);
+            bg.add(bristle);
+          }
+          bodyGroup.add(bg); brushes.push(bg);
         }
-        bodyGroup.add(bg); brushes.push(bg);
       }
 
+      // KAPE
       const hatGroup = new THREE.Group();
       hatGroup.position.y = H + 0.005;
       bodyGroup.add(hatGroup);
@@ -668,115 +694,115 @@
       if (h === 'crown') {
         const gold = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.18 });
         const velvet = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.9 });
-        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.11, 0.045, 24), gold);
+        const base = new THREE.Mesh(CylG(0.125, 0.11, 0.045, 20), gold);
         base.position.y = 0.024; hatGroup.add(base);
-        const cushion = new THREE.Mesh(new THREE.SphereGeometry(0.105, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), velvet);
+        const cushion = new THREE.Mesh(SphG(0.105, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), velvet);
         cushion.position.y = 0.03; hatGroup.add(cushion);
         for (let k = 0; k < 6; k++) {
           const ang = (k / 6) * Math.PI * 2;
-          const sp = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.075, 8), gold);
+          const sp = new THREE.Mesh(ConG(0.024, 0.075, 8), gold);
           sp.position.set(Math.cos(ang) * 0.11, 0.075, Math.sin(ang) * 0.11); hatGroup.add(sp);
-          const gem = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 10),
-            new THREE.MeshStandardMaterial({ color: k % 2 === 0 ? 0xef4444 : 0x3b82f6, emissive: k % 2 === 0 ? 0x7f1d1d : 0x1e3a8a }));
-          gem.position.set(Math.cos(ang) * 0.11, 0.115, Math.sin(ang) * 0.11); hatGroup.add(gem);
+          if (!lite) {
+            const gem = new THREE.Mesh(SphG(0.016, 8, 8),
+              new THREE.MeshStandardMaterial({ color: k % 2 === 0 ? 0xef4444 : 0x3b82f6, emissive: k % 2 === 0 ? 0x7f1d1d : 0x1e3a8a }));
+            gem.position.set(Math.cos(ang) * 0.11, 0.115, Math.sin(ang) * 0.11); hatGroup.add(gem);
+          }
         }
       } else if (h === 'cap') {
         const cloth = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.75 });
         const darkRed = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.7 });
-        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.135, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), cloth);
+        const dome = new THREE.Mesh(SphG(0.135, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), cloth);
         dome.scale.set(1.08, 0.9, 1.0); hatGroup.add(dome);
-        const btn = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 10), darkRed);
+        const btn = new THREE.Mesh(SphG(0.018, 8, 8), darkRed);
         btn.position.y = 0.122; hatGroup.add(btn);
-        const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.145, 0.016, 18, 1, false, -Math.PI * 0.42, Math.PI * 0.84), darkRed);
+        const visor = new THREE.Mesh(CylG(0.13, 0.145, 0.016, 18, 1, false, -Math.PI * 0.42, Math.PI * 0.84), darkRed);
         visor.position.set(0.06, 0.008, 0); visor.rotation.y = Math.PI / 2; visor.rotation.x = 0.08; hatGroup.add(visor);
       } else if (h === 'tophat') {
         const blk = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.45 });
-        const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.185, 0.014, 28), blk);
+        const brim = new THREE.Mesh(CylG(0.175, 0.185, 0.014, 24), blk);
         brim.position.y = 0.008; hatGroup.add(brim);
-        const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.105, 0.17, 24), blk);
+        const crown = new THREE.Mesh(CylG(0.125, 0.105, 0.17, 20), blk);
         crown.position.y = 0.095; hatGroup.add(crown);
-        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.108, 0.032, 24), new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.3 }));
+        const band = new THREE.Mesh(CylG(0.112, 0.108, 0.032, 20), new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.3 }));
         band.position.y = 0.035; hatGroup.add(band);
-        const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.038, 0.045), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9 }));
+        const buckle = new THREE.Mesh(BoxG(0.015, 0.038, 0.045), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9 }));
         buckle.position.set(0.11, 0.035, 0); hatGroup.add(buckle);
       } else if (h === 'headphones') {
         const padMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.8 });
         const metal = new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.85, roughness: 0.2 });
         const glow = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 1.0 });
-        const arch = new THREE.Mesh(new THREE.TorusGeometry(0.215, 0.018, 10, 24, Math.PI), padMat);
+        const arch = new THREE.Mesh(TorG(0.215, 0.018, 8, 20, Math.PI), padMat);
         arch.rotation.y = Math.PI / 2; arch.position.y = -0.02; hatGroup.add(arch);
         for (const sz of [-0.225, 0.225]) {
-          const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.045, 18), metal);
+          const cup = new THREE.Mesh(CylG(0.068, 0.068, 0.045, 16), metal);
           cup.rotation.x = Math.PI / 2; cup.position.set(0, -0.02, sz); hatGroup.add(cup);
-          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.007, 8, 18), glow);
+          const ring = new THREE.Mesh(TorG(0.045, 0.007, 8, 16), glow);
           ring.position.set(0, -0.02, sz + (sz > 0 ? 0.025 : -0.025)); hatGroup.add(ring);
         }
-        const micArm = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.16, 8), metal);
+        const micArm = new THREE.Mesh(CylG(0.007, 0.007, 0.16, 8), metal);
         micArm.rotation.z = Math.PI / 2; micArm.position.set(0.09, -0.04, 0.21); hatGroup.add(micArm);
       } else if (h === 'viking') {
         const steel = new THREE.MeshStandardMaterial({ color: 0x9ca3af, metalness: 0.85, roughness: 0.25 });
         const rim = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.8, roughness: 0.3 });
         const ivory = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.4 });
-        hatGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.145, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), steel));
-        const band = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.014, 8, 24), rim);
+        hatGroup.add(new THREE.Mesh(SphG(0.145, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), steel));
+        const band = new THREE.Mesh(TorG(0.145, 0.014, 8, 20), rim);
         band.rotation.x = Math.PI / 2; band.position.y = 0.01; hatGroup.add(band);
         for (const sz of [-1, 1]) {
-          const h1 = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.13, 12), ivory);
+          const h1 = new THREE.Mesh(ConG(0.032, 0.13, 12), ivory);
           h1.position.set(0, 0.08, sz * 0.15); h1.rotation.x = sz * 0.65; hatGroup.add(h1);
-          const h2 = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.09, 10), ivory);
+          const h2 = new THREE.Mesh(ConG(0.02, 0.09, 10), ivory);
           h2.position.set(0, 0.145, sz * 0.205); h2.rotation.x = sz * 0.2; hatGroup.add(h2);
         }
       } else if (h === 'wizard') {
         const cloth = new THREE.MeshStandardMaterial({ color: 0x4c1d95, roughness: 0.8 });
-        const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.21, 0.012, 26), cloth);
+        const brim = new THREE.Mesh(CylG(0.20, 0.21, 0.012, 24), cloth);
         brim.position.y = 0.008; hatGroup.add(brim);
-        const c1 = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.125, 0.13, 20), cloth);
+        const c1 = new THREE.Mesh(CylG(0.065, 0.125, 0.13, 18), cloth);
         c1.position.y = 0.075; hatGroup.add(c1);
-        const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.13, 18), cloth);
+        const c2 = new THREE.Mesh(ConG(0.065, 0.13, 16), cloth);
         c2.position.set(-0.02, 0.19, 0); c2.rotation.z = 0.28; hatGroup.add(c2);
-        const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.122, 0.126, 0.025, 20), new THREE.MeshStandardMaterial({ color: 0x18181b }));
+        const belt = new THREE.Mesh(CylG(0.122, 0.126, 0.025, 18), new THREE.MeshStandardMaterial({ color: 0x18181b }));
         belt.position.y = 0.025; hatGroup.add(belt);
       } else if (h === 'beanie') {
         const knit = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.95 });
-        const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.028, 10, 24), new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.95 }));
+        const cuff = new THREE.Mesh(TorG(0.125, 0.028, 8, 20), new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.95 }));
         cuff.rotation.x = Math.PI / 2; cuff.position.y = 0.02; hatGroup.add(cuff);
-        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.13, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), knit);
+        const dome = new THREE.Mesh(SphG(0.13, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), knit);
         dome.scale.y = 1.15; dome.position.y = 0.02; hatGroup.add(dome);
-        const pom = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 12), new THREE.MeshStandardMaterial({ color: 0xfafafa, roughness: 0.95 }));
+        const pom = new THREE.Mesh(SphG(0.045, 10, 10), new THREE.MeshStandardMaterial({ color: 0xfafafa, roughness: 0.95 }));
         pom.position.y = 0.175; hatGroup.add(pom);
       } else if (h === 'propeller') {
         const blue = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.6 });
-        hatGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.125, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), blue));
-        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.045, 10), new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.8 }));
+        hatGroup.add(new THREE.Mesh(SphG(0.125, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), blue));
+        const shaft = new THREE.Mesh(CylG(0.012, 0.012, 0.045, 10), new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.8 }));
         shaft.position.y = 0.14; hatGroup.add(shaft);
         propellerMesh = new THREE.Group(); propellerMesh.position.y = 0.16;
         const bladeMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.3 });
-        const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.01, 0.038), bladeMat); b1.rotation.x = 0.2; propellerMesh.add(b1);
-        const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.01, 0.28), bladeMat); b2.rotation.z = 0.2; propellerMesh.add(b2);
+        const b1 = new THREE.Mesh(BoxG(0.28, 0.01, 0.038), bladeMat); b1.rotation.x = 0.2; propellerMesh.add(b1);
+        const b2 = new THREE.Mesh(BoxG(0.038, 0.01, 0.28), bladeMat); b2.rotation.z = 0.2; propellerMesh.add(b2);
         hatGroup.add(propellerMesh);
       } else if (h === 'halo') {
-        const halo = new THREE.Mesh(
-          new THREE.TorusGeometry(0.13, 0.018, 12, 28),
-          new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xfacc15, emissiveIntensity: 1.2 })
-        );
+        const halo = new THREE.Mesh(TorG(0.13, 0.018, 10, 24), new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xfacc15, emissiveIntensity: 1.2 }));
         halo.rotation.x = Math.PI / 2; halo.position.y = 0.145; hatGroup.add(halo);
         const wingMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x52525b, roughness: 0.4 });
         for (const sz of [-1, 1]) {
-          const w = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.015, 0.14), wingMat);
+          const w = new THREE.Mesh(BoxG(0.07, 0.015, 0.14), wingMat);
           w.position.set(-0.04, 0.04, sz * 0.20); w.rotation.x = sz * 0.35; w.rotation.y = sz * 0.3; hatGroup.add(w);
         }
       }
 
+      // NAOCARE ISPRED PREDNJEG ZIDA
       const glGroup = new THREE.Group();
       glGroup.position.set(R + 0.028, H * 0.60, 0);
       bodyGroup.add(glGroup);
-      let googlyPupils = [];
+      const googlyPupils = [];
 
       const g = skin.glasses;
-      if (g !== 'none' && g !== 'cyber') {
+      if (g !== 'none' && g !== 'cyber' && !lite) {
         const templeMat = new THREE.MeshStandardMaterial({ color: 0x18181b, metalness: 0.6 });
         for (const sz of [-0.14, 0.14]) {
-          const arm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.012, 0.012), templeMat);
+          const arm = new THREE.Mesh(BoxG(0.18, 0.012, 0.012), templeMat);
           arm.position.set(-0.10, 0.01, sz);
           arm.rotation.y = sz > 0 ? -0.35 : 0.35;
           glGroup.add(arm);
@@ -787,15 +813,15 @@
         const gold = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.9, roughness: 0.2 });
         const lens = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.85, roughness: 0.1 });
         for (const sz of [-0.068, 0.068]) {
-          const fr = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.007, 8, 18), gold);
+          const fr = new THREE.Mesh(TorG(0.048, 0.007, 8, 16), gold);
           fr.rotation.y = Math.PI / 2; fr.position.set(0, 0, sz); glGroup.add(fr);
-          const l = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.008, 16), lens);
+          const l = new THREE.Mesh(CylG(0.045, 0.045, 0.008, 14), lens);
           l.rotation.z = Math.PI / 2; l.position.set(0, 0, sz); glGroup.add(l);
         }
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.008, 0.15), gold);
+        const bar = new THREE.Mesh(BoxG(0.01, 0.008, 0.15), gold);
         bar.position.set(0, 0.04, 0); glGroup.add(bar);
       } else if (g === 'cyber') {
-        const visorGeo = new THREE.CylinderGeometry(R + 0.022, R + 0.022, 0.068, 28, 1, true, -Math.PI * 0.32, Math.PI * 0.64);
+        const visorGeo = CylG(R + 0.022, R + 0.022, 0.068, 24, 1, true, -Math.PI * 0.32, Math.PI * 0.64);
         const visorMat = new THREE.MeshStandardMaterial({
           color: 0x06b6d4, emissive: 0x0891b2, emissiveIntensity: 1.4,
           transparent: true, opacity: 0.9, side: THREE.DoubleSide
@@ -808,20 +834,20 @@
         const blk = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.4 });
         const glass = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.6, roughness: 0.1 });
         for (const sz of [-0.068, 0.068]) {
-          const f = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.072, 0.092), blk);
+          const f = new THREE.Mesh(BoxG(0.018, 0.072, 0.092), blk);
           f.position.set(0, 0, sz); glGroup.add(f);
-          const l = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.052, 0.072), glass);
+          const l = new THREE.Mesh(BoxG(0.022, 0.052, 0.072), glass);
           l.position.set(0, 0, sz); glGroup.add(l);
         }
-        const tape = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.026, 0.048), new THREE.MeshStandardMaterial({ color: 0xfafafa }));
+        const tape = new THREE.Mesh(BoxG(0.024, 0.026, 0.048), new THREE.MeshStandardMaterial({ color: 0xfafafa }));
         tape.position.set(0.002, 0.01, 0); glGroup.add(tape);
       } else if (g === 'welder') {
         const brass = new THREE.MeshStandardMaterial({ color: 0xb45309, metalness: 0.85, roughness: 0.3 });
         const greenLens = new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x047857, emissiveIntensity: 0.7, metalness: 0.5 });
         for (const sz of [-0.066, 0.066]) {
-          const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.050, 0.044, 16), brass);
+          const tube = new THREE.Mesh(CylG(0.048, 0.050, 0.044, 14), brass);
           tube.rotation.z = Math.PI / 2; tube.position.set(0, 0, sz); glGroup.add(tube);
-          const l = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.048, 14), greenLens);
+          const l = new THREE.Mesh(CylG(0.038, 0.038, 0.048, 12), greenLens);
           l.rotation.z = Math.PI / 2; l.position.set(0, 0, sz); glGroup.add(l);
         }
       } else if (g === 'heart') {
@@ -839,26 +865,23 @@
       } else if (g === 'monocle') {
         const gold = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.2 });
         const lens = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.45 });
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.009, 10, 20), gold);
+        const ring = new THREE.Mesh(TorG(0.052, 0.009, 8, 18), gold);
         ring.rotation.y = Math.PI / 2; ring.position.set(0.004, 0, 0.065); glGroup.add(ring);
-        const l = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.006, 16), lens);
+        const l = new THREE.Mesh(CylG(0.048, 0.048, 0.006, 14), lens);
         l.rotation.z = Math.PI / 2; l.position.set(0.004, 0, 0.065); glGroup.add(l);
-        const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.10, 6), gold);
+        const chain = new THREE.Mesh(CylG(0.004, 0.004, 0.10, 6), gold);
         chain.position.set(0, -0.05, 0.11); chain.rotation.x = 0.3; glGroup.add(chain);
       } else if (g === 'googly') {
         for (const sz of [-0.065, 0.065]) {
-          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 14), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 }));
+          const eye = new THREE.Mesh(SphG(0.052, 12, 12), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 }));
           eye.position.set(0, 0, sz); glGroup.add(eye);
-          const pup = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 10), new THREE.MeshStandardMaterial({ color: 0x050505 }));
+          const pup = new THREE.Mesh(SphG(0.024, 8, 8), new THREE.MeshStandardMaterial({ color: 0x050505 }));
           pup.position.set(0.038, 0, sz); glGroup.add(pup);
           googlyPupils.push({ mesh: pup, baseZ: sz });
         }
       }
 
-      const turboRing = new THREE.Mesh(
-        new THREE.TorusGeometry(R + 0.08, 0.022, 8, 28),
-        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 })
-      );
+      const turboRing = new THREE.Mesh(TorG(R + 0.08, 0.022, 8, 24), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 }));
       turboRing.rotation.x = Math.PI / 2; turboRing.position.y = 0.06; turboRing.visible = false;
       root.add(turboRing);
 
@@ -868,6 +891,7 @@
       return root;
     }
 
+    // ================= LOBBY CUSTOMIZER =================
     function buildCustomizer() {
       const cg = document.getElementById('colorGrid');
       COLORS.forEach(c => {
@@ -941,6 +965,7 @@
       rebuildPreviewModel();
     };
 
+    // ================= GLAVNA 3D SOBA =================
     let mapCfg = null, myId = null, isHost = false, camMode = 0;
     let latestState = { st: 'lobby', t: 100, p: [], it: [] };
     let scene, camera, renderer, roomBuilt = false;
@@ -948,7 +973,12 @@
     const playerMeshes = new Map();
     const smoothPos = new Map();
     const camTarget = { x: 0, z: 0, initialized: false };
-    const itemPool = [];
+
+    // Predmeti za usisavanje: 5 InstancedMesh umesto stotina objekata
+    const ITEM_CAP = 400;
+    const itemMeshes = {};
+    const itemDummy = new THREE.Object3D();
+    itemDummy.rotation.order = 'YXZ';
 
     const celebrateGroup = new THREE.Group();
     celebrateGroup.position.set(0, 100, 0);
@@ -1022,7 +1052,8 @@
       const pGeo = new THREE.SphereGeometry(0.028, 6, 6);
       const confettiGeo = new THREE.BoxGeometry(0.055, 0.015, 0.055);
       const colors = [0xfef08a, 0xffffff, 0xfacc15, 0x38bdf8, 0xf43f5e];
-      for (let i = 0; i < 180; i++) {
+      const partCount = IS_MOBILE ? 110 : 180;
+      for (let i = 0; i < partCount; i++) {
         const isFoam = i % 3 !== 0;
         const m = new THREE.Mesh(isFoam ? pGeo : confettiGeo, new THREE.MeshBasicMaterial({ color: isFoam ? (i % 2 === 0 ? 0xffffff : 0xfef9c3) : colors[i % colors.length] }));
         const src = winnerAnimations[i % Math.max(1, winnerAnimations.length)];
@@ -1037,7 +1068,7 @@
       const w = container.clientWidth || window.innerWidth;
       const h = container.clientHeight || window.innerHeight;
       camera.aspect = w / h;
-      camera.fov = isHost ? 48 : 54; // siri pogled na malom horizontalnom ekranu telefona!
+      camera.fov = isHost ? 48 : 54;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     }
@@ -1051,20 +1082,15 @@
       scene.add(celebrateGroup);
 
       camera = new THREE.PerspectiveCamera(54, 1, 0.1, 80);
-      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer = new THREE.WebGLRenderer({ antialias: !IS_MOBILE, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.5 : 2));
+      renderer.shadowMap.enabled = false; // prave senke su najskuplje - izbaceno
       container.appendChild(renderer.domElement);
       updateRendererSize();
 
-      scene.add(new THREE.HemisphereLight(0xf8fafc, 0x3b2f24, 1.0));
-      const sun = new THREE.DirectionalLight(0xfffbeb, 1.3);
+      scene.add(new THREE.HemisphereLight(0xf8fafc, 0x3b2f24, 1.1));
+      const sun = new THREE.DirectionalLight(0xfffbeb, 1.2);
       sun.position.set(7, 18, 9);
-      sun.castShadow = true;
-      sun.shadow.mapSize.set(1024, 1024);
-      sun.shadow.camera.left = -20; sun.shadow.camera.right = 20;
-      sun.shadow.camera.top = 15; sun.shadow.camera.bottom = -15;
       scene.add(sun);
 
       window.addEventListener('resize', () => {
@@ -1075,13 +1101,31 @@
       if (mapCfg && !roomBuilt) build3DRoom();
     }
 
+    function createItemMeshes() {
+      const defs = {
+        dust:   [new THREE.DodecahedronGeometry(0.11, 0),   new THREE.MeshStandardMaterial({ color: 0xd4d4d8, roughness: 0.9 })],
+        paper:  [new THREE.IcosahedronGeometry(0.13, 0),    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.8 })],
+        crumbs: [new THREE.BoxGeometry(0.16, 0.06, 0.16),   new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.7 })],
+        gold:   [new THREE.OctahedronGeometry(0.155, 0),    new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.95, metalness: 0.7 })],
+        turbo:  [new THREE.TorusGeometry(0.15, 0.045, 8, 18), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 1.3 })]
+      };
+      for (const k of Object.keys(defs)) {
+        const m = new THREE.InstancedMesh(defs[k][0], defs[k][1], ITEM_CAP);
+        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        m.frustumCulled = false;
+        m.count = 0;
+        scene.add(m);
+        itemMeshes[k] = m;
+      }
+    }
+
     function build3DRoom() {
       if (!scene || !mapCfg || roomBuilt) return;
       roomBuilt = true;
       const W = mapCfg.w * 0.01, H = mapCfg.h * 0.01;
 
       const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshStandardMaterial({ map: makeWoodFloorTexture(), roughness: 0.62, metalness: 0.06 }));
-      floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+      floor.rotation.x = -Math.PI / 2; scene.add(floor);
 
       const wallMat = new THREE.MeshStandardMaterial({ map: makeWallTexture(), roughness: 0.92 });
       const baseMat = new THREE.MeshStandardMaterial({ color: 0x4a2c11, roughness: 0.7 });
@@ -1094,7 +1138,7 @@
       ];
       walls.forEach(([bw, bh, bd, bx, by, bz], idx) => {
         const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), wallMat);
-        m.position.set(bx, by, bz); m.receiveShadow = true; scene.add(m);
+        m.position.set(bx, by, bz); scene.add(m);
         if (idx !== 1) {
           const trim = new THREE.Mesh(new THREE.BoxGeometry(bw === 0.25 ? 0.28 : bw, 0.16, bd === 0.25 ? 0.28 : bd), baseMat);
           trim.position.set(bx, 0.08, bz); scene.add(trim);
@@ -1109,68 +1153,71 @@
         art.position.set(px, 1.65, -H / 2 + 0.055); scene.add(art);
       });
 
+      const finGeo = new THREE.BoxGeometry(0.06, 0.62, 0.16);
+      const finMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.3 });
       for (const rad of mapCfg.radiators) {
         const rx = to3DX(rad.x + rad.w / 2), rw = rad.w * 0.01;
         const winFrame = new THREE.Mesh(new THREE.BoxGeometry(rw + 0.9, 1.35, 0.06), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
         winFrame.position.set(rx, 1.65, -H / 2 + 0.02); scene.add(winFrame);
         const glass = new THREE.Mesh(new THREE.PlaneGeometry(rw + 0.7, 1.15), new THREE.MeshBasicMaterial({ color: 0xbae6fd }));
         glass.position.set(rx, 1.65, -H / 2 + 0.055); scene.add(glass);
-
         for (let f = -rw / 2; f <= rw / 2; f += 0.12) {
-          const fin = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.62, 0.16), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.3 }));
-          fin.position.set(rx + f, 0.36, -H / 2 + 0.11); fin.castShadow = true; scene.add(fin);
+          const fin = new THREE.Mesh(finGeo, finMat);
+          fin.position.set(rx + f, 0.36, -H / 2 + 0.11); scene.add(fin);
         }
       }
 
       const rg = mapCfg.rug;
       const rug = new THREE.Mesh(new THREE.BoxGeometry(rg.w * 0.01, 0.02, rg.h * 0.01), new THREE.MeshStandardMaterial({ map: makeRugTexture(), roughness: 0.96 }));
-      rug.position.set(to3DX(rg.x + rg.w / 2), 0.01, to3DZ(rg.y + rg.h / 2)); rug.receiveShadow = true; scene.add(rug);
+      rug.position.set(to3DX(rg.x + rg.w / 2), 0.01, to3DZ(rg.y + rg.h / 2)); scene.add(rug);
 
       const woodMat = new THREE.MeshStandardMaterial({ color: 0x9a6b42, roughness: 0.62 });
       const darkWood = new THREE.MeshStandardMaterial({ color: 0x5c381b, roughness: 0.68 });
       const bookCols = [0xdc2626, 0x2563eb, 0xeab308, 0x16a34a, 0x9333ea];
+      const bookMats = bookCols.map(c => new THREE.MeshStandardMaterial({ color: c }));
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.6 });
+      const leafGeo = new THREE.ConeGeometry(0.11, 0.48, 6);
 
       for (const s of mapCfg.solids) {
         const sw = s.w * 0.01, sd = s.h * 0.01, sx = to3DX(s.x + s.w / 2), sz = to3DZ(s.y + s.h / 2);
         if (s.type === 'wardrobe') {
           const body = new THREE.Mesh(new THREE.BoxGeometry(sw, 2.1, sd), darkWood);
-          body.position.set(sx, 1.05, sz); body.castShadow = true; body.receiveShadow = true; scene.add(body);
+          body.position.set(sx, 1.05, sz); scene.add(body);
           for (const dz of [-sd * 0.22, sd * 0.22]) {
             const handle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.25, 0.04), new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.8 }));
             handle.position.set(sx + sw / 2 + 0.02, 1.1, sz + dz); scene.add(handle);
           }
         } else if (s.type === 'bookshelf') {
           const frame = new THREE.Mesh(new THREE.BoxGeometry(sw, 1.9, sd), woodMat);
-          frame.position.set(sx, 0.95, sz); frame.castShadow = true; frame.receiveShadow = true; scene.add(frame);
+          frame.position.set(sx, 0.95, sz); scene.add(frame);
           for (let b = 0; b < 8; b++) {
-            const bk = new THREE.Mesh(new THREE.BoxGeometry(sw * 0.7, 0.26, 0.14), new THREE.MeshStandardMaterial({ color: bookCols[b % bookCols.length] }));
+            const bk = new THREE.Mesh(new THREE.BoxGeometry(sw * 0.7, 0.26, 0.14), bookMats[b % bookMats.length]);
             bk.position.set(sx, 2.02, sz - sd * 0.35 + b * 0.26); scene.add(bk);
           }
         } else if (s.type === 'fridge') {
           const fr = new THREE.Mesh(new THREE.BoxGeometry(sw, 1.45, sd), new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.45, roughness: 0.3 }));
-          fr.position.set(sx, 0.725, sz); fr.castShadow = true; scene.add(fr);
+          fr.position.set(sx, 0.725, sz); scene.add(fr);
           const hnd = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.35, 0.05), new THREE.MeshStandardMaterial({ color: 0x52525b, metalness: 0.8 }));
           hnd.position.set(sx - sw / 2 - 0.02, 0.95, sz + 0.2); scene.add(hnd);
         } else if (s.type === 'table') {
           const top = new THREE.Mesh(new THREE.BoxGeometry(sw, 0.08, sd), new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.3 }));
-          top.position.set(sx, 0.44, sz); top.castShadow = true; scene.add(top);
+          top.position.set(sx, 0.44, sz); scene.add(top);
           const base = new THREE.Mesh(new THREE.BoxGeometry(sw * 0.75, 0.40, sd * 0.7), new THREE.MeshStandardMaterial({ color: 0x27272a }));
-          base.position.set(sx, 0.20, sz); base.castShadow = true; scene.add(base);
+          base.position.set(sx, 0.20, sz); scene.add(base);
           const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.14, 14), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
           mug.position.set(sx + 0.45, 0.55, sz - 0.2); scene.add(mug);
         } else if (s.type === 'beanbag') {
-          const bb = new THREE.Mesh(new THREE.SphereGeometry(sw * 0.48, 18, 14), new THREE.MeshStandardMaterial({ color: s.color || '#404040', roughness: 0.92 }));
-          bb.scale.y = 0.62; bb.position.set(sx, 0.25, sz); bb.castShadow = true; scene.add(bb);
+          const bb = new THREE.Mesh(new THREE.SphereGeometry(sw * 0.48, 16, 12), new THREE.MeshStandardMaterial({ color: s.color || '#404040', roughness: 0.92 }));
+          bb.scale.y = 0.62; bb.position.set(sx, 0.25, sz); scene.add(bb);
         } else if (s.type === 'plant') {
           const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.20, 0.36, 16), new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.8 }));
-          pot.position.set(sx, 0.18, sz); pot.castShadow = true; scene.add(pot);
-          const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.6 });
+          pot.position.set(sx, 0.18, sz); scene.add(pot);
           for (let lf = 0; lf < 7; lf++) {
             const ang = (lf / 7) * Math.PI * 2;
-            const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.48, 6), leafMat);
+            const leaf = new THREE.Mesh(leafGeo, leafMat);
             leaf.position.set(sx + Math.cos(ang) * 0.16, 0.52, sz + Math.sin(ang) * 0.16);
             leaf.rotation.z = -Math.cos(ang) * 0.45; leaf.rotation.x = Math.sin(ang) * 0.45;
-            leaf.castShadow = true; scene.add(leaf);
+            scene.add(leaf);
           }
         }
       }
@@ -1181,7 +1228,7 @@
         for (const lx of [-bw / 2 + 0.14, bw / 2 - 0.14]) {
           for (const lz of [-bd / 2 + 0.14, bd / 2 - 0.14]) {
             const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.34, 10), darkWood);
-            leg.position.set(bx + lx, 0.17, bz + lz); leg.castShadow = true; scene.add(leg);
+            leg.position.set(bx + lx, 0.17, bz + lz); scene.add(leg);
           }
         }
         const matDuvet = new THREE.MeshStandardMaterial({ map: duvetTex, roughness: 0.85, transparent: true, opacity: 1.0 });
@@ -1189,7 +1236,7 @@
         const matFrame = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.7, transparent: true, opacity: 1.0 });
         const frame = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.12, bd), matFrame); frame.position.set(bx, 0.38, bz); scene.add(frame);
         const mattress = new THREE.Mesh(new THREE.BoxGeometry(bw - 0.12, 0.24, bd - 0.12), matDuvet);
-        mattress.position.set(bx, 0.54, bz); mattress.castShadow = true; scene.add(mattress);
+        mattress.position.set(bx, 0.54, bz); scene.add(mattress);
         const px = b.pillowSide === 'left' ? bx - bw / 2 + 0.52 : bx + bw / 2 - 0.52;
         const pillow = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12), matSheet);
         pillow.scale.set(0.85, 0.35, 1.8); pillow.position.set(px, 0.70, bz); scene.add(pillow);
@@ -1201,14 +1248,14 @@
         for (const lx of [-dw / 2 + 0.12, dw / 2 - 0.12]) {
           for (const lz of [-dd / 2 + 0.12, dd / 2 - 0.12]) {
             const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.76, 0.08), darkWood);
-            leg.position.set(dx + lx, 0.38, dz + lz); leg.castShadow = true; scene.add(leg);
+            leg.position.set(dx + lx, 0.38, dz + lz); scene.add(leg);
           }
         }
         const mTop = new THREE.MeshStandardMaterial({ color: 0xb48356, roughness: 0.55, transparent: true, opacity: 1.0 });
         const mLap = new THREE.MeshStandardMaterial({ color: 0x1f2937, transparent: true, opacity: 1.0 });
         const mScr = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.7, transparent: true, opacity: 1.0 });
         const mLamp = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 0.9, transparent: true, opacity: 1.0 });
-        const top = new THREE.Mesh(new THREE.BoxGeometry(dw, 0.09, dd), mTop); top.position.set(dx, 0.80, dz); top.castShadow = true; scene.add(top);
+        const top = new THREE.Mesh(new THREE.BoxGeometry(dw, 0.09, dd), mTop); top.position.set(dx, 0.80, dz); scene.add(top);
         const lapBase = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.03, 0.48), mLap); lapBase.position.set(dx, 0.86, dz + 0.1); scene.add(lapBase);
         const lapScr = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.45, 0.03), mScr); lapScr.position.set(dx, 1.08, dz - 0.12); lapScr.rotation.x = -0.15; scene.add(lapScr);
         const lamp = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.18, 14), mLamp); lamp.position.set(dx - dw / 2 + 0.45, 1.08, dz - 0.25); scene.add(lamp);
@@ -1220,7 +1267,7 @@
         const ow = om.w * 0.01, od = om.h * 0.01, ox = to3DX(om.x + om.w / 2), oz = to3DZ(om.y + om.h / 2);
         const mMat = new THREE.MeshStandardMaterial({ map: matTex, roughness: 0.95, transparent: true, opacity: 1.0 });
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(ow, 0.05, od), mMat);
-        mesh.position.set(ox, 0.16, oz); mesh.rotation.z = 0.04; mesh.castShadow = true; scene.add(mesh);
+        mesh.position.set(ox, 0.16, oz); mesh.rotation.z = 0.04; scene.add(mesh);
         fadeZones.push({ raw: om, mats: [mMat], hostOp: 0.65 });
       }
 
@@ -1235,32 +1282,15 @@
         }
       }
 
-      const dustGeo = new THREE.DodecahedronGeometry(0.11, 0);
-      const paperGeo = new THREE.IcosahedronGeometry(0.13, 0);
-      const crumbsGeo = new THREE.BoxGeometry(0.16, 0.06, 0.16);
-      const goldGeo = new THREE.OctahedronGeometry(0.155, 0);
-      const turboGeo = new THREE.TorusGeometry(0.15, 0.045, 8, 18);
+      // Zamrzni sav staticki namestaj (ne racuna se matrica svaki frejm)
+      scene.traverse((o) => {
+        if (o.isMesh) { o.updateMatrix(); o.matrixAutoUpdate = false; }
+      });
 
-      const dustMat = new THREE.MeshStandardMaterial({ color: 0xd4d4d8, roughness: 0.9 });
-      const paperMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.8 });
-      const crumbsMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.7 });
-      const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.95, metalness: 0.7 });
-      const turboMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 1.3 });
-
-      for (let i = 0; i < 260; i++) {
-        const g = new THREE.Group();
-        const mDust = new THREE.Mesh(dustGeo, dustMat);
-        const mPaper = new THREE.Mesh(paperGeo, paperMat);
-        const mCrumbs = new THREE.Mesh(crumbsGeo, crumbsMat);
-        const mGold = new THREE.Mesh(goldGeo, goldMat);
-        const mTurbo = new THREE.Mesh(turboGeo, turboMat);
-        mTurbo.rotation.x = Math.PI / 2;
-        g.add(mDust, mPaper, mCrumbs, mGold, mTurbo);
-        g.visible = false; scene.add(g);
-        itemPool.push({ g, mDust, mPaper, mCrumbs, mGold, mTurbo });
-      }
+      createItemMeshes();
     }
 
+    // ================= HORIZONTALNO / FULLSCREEN =================
     function checkOrientation() {
       const ov = document.getElementById('rotateOverlay');
       const inGame = document.getElementById('gameScreen').style.display === 'block';
@@ -1295,7 +1325,11 @@
     }
 
     function enterGameScreen() {
-      if (prevRenderer) { prevRenderer.dispose(); prevRenderer = null; }
+      if (prevRenderer) {
+        prevRenderer.dispose();
+        try { prevRenderer.forceContextLoss(); } catch (e) {}
+        prevRenderer = null;
+      }
       document.getElementById('lobby').style.display = 'none';
       document.getElementById('gameScreen').style.display = 'block';
       initMain3D();
@@ -1387,41 +1421,78 @@
       document.getElementById('celebrateUI').style.display = 'flex';
     });
 
+    // ================= STANJE IZ SERVERA (DOM se osvezava retko, ne 30x/s) =================
+    const elCache = new Map();
+    function setText(id, text) {
+      let e = elCache.get(id);
+      if (!e) { e = document.getElementById(id); elCache.set(id, e); }
+      if (e._t !== text) { e.textContent = text; e._t = text; }
+    }
+
+    let lastUiMs = 0, lastLbMs = 0;
     socket.on('state', (st) => {
+      if (!st.it) st.it = latestState.it || [];
       latestState = st;
-      document.getElementById('hudTimer').textContent = `${st.t}s`;
-      document.getElementById('hudPlayers').textContent = `Igrači: ${st.p.length}`;
+
+      const now = performance.now();
+      if (now - lastUiMs < 120) return;
+      lastUiMs = now;
+
+      setText('hudTimer', `${st.t}s`);
+      setText('hudPlayers', `Igrači: ${st.p.length}`);
 
       const banner = document.getElementById('statusBanner');
       if (st.st === 'lobby' && !celebrationActive) {
         banner.style.display = 'block';
-        banner.textContent = 'Zagrevanje — čekamo START na projektoru!';
+        setText('statusBanner', 'Zagrevanje — čekamo START na projektoru!');
       } else {
         banner.style.display = 'none';
       }
 
-      const sorted = [...st.p].sort((a, b) => b.s - a.s);
-      document.getElementById('lbList').innerHTML = sorted.slice(0, 5).map((p, i) =>
-        `<div class="lb-row ${p.id === myId ? 'me' : ''}"><span>${i + 1}. ${p.n}</span><span>${p.s}</span></div>`
-      ).join('');
+      if (now - lastLbMs > 500) {
+        lastLbMs = now;
+        const sorted = [...st.p].sort((a, b) => b.s - a.s);
+        document.getElementById('lbList').innerHTML = sorted.slice(0, 5).map((p, i) =>
+          `<div class="lb-row ${p.id === myId ? 'me' : ''}"><span>${i + 1}. ${p.n}</span><span>${p.s}</span></div>`
+        ).join('');
+      }
 
       const me = st.p.find(p => p.id === myId);
       if (me) {
-        document.getElementById('hudScore').textContent = `Poeni: ${me.s}`;
+        setText('hudScore', `Poeni: ${me.s}`);
         document.getElementById('slowToast').style.display = (me.sl && !celebrationActive) ? 'block' : 'none';
         const tb = document.getElementById('turboBtn');
-        const pct = document.getElementById('turboPct');
-        if (me.tb) { tb.classList.add('ready'); pct.textContent = 'AKTIVNO!'; }
-        else if (me.tc >= 100) { tb.classList.add('ready'); pct.textContent = 'KLIKNI!'; }
-        else { tb.classList.remove('ready'); pct.textContent = `${me.tc}%`; }
+        if (me.tb) { tb.classList.add('ready'); setText('turboPct', 'AKTIVNO!'); }
+        else if (me.tc >= 100) { tb.classList.add('ready'); setText('turboPct', 'KLIKNI!'); }
+        else { tb.classList.remove('ready'); setText('turboPct', `${me.tc}%`); }
       }
     });
 
+    // ================= KONTROLE (slanje ogranicheno na ~20x/s) =================
     let inputX = 0, inputY = 0, joyTouchId = null;
     const joyZone = document.getElementById('joystickZone');
     const joyKnob = document.getElementById('joystickKnob');
 
-    function sendInput() { if (!isHost && myId) socket.emit('input', { dx: inputX, dy: inputY }); }
+    let lastSentMs = 0, pendingTimer = null, lastSent = { dx: 9, dy: 9 };
+    function doSendInput() {
+      pendingTimer = null;
+      if (Math.abs(inputX - lastSent.dx) < 0.03 && Math.abs(inputY - lastSent.dy) < 0.03) return;
+      lastSent = { dx: Math.round(inputX * 100) / 100, dy: Math.round(inputY * 100) / 100 };
+      lastSentMs = performance.now();
+      socket.emit('input', lastSent);
+    }
+    function sendInput() {
+      if (isHost || !myId) return;
+      const now = performance.now();
+      const stopping = inputX === 0 && inputY === 0;
+      if (stopping || now - lastSentMs >= 50) {
+        if (pendingTimer) { clearTimeout(pendingTimer); pendingTimer = null; }
+        doSendInput();
+      } else if (!pendingTimer) {
+        pendingTimer = setTimeout(doSendInput, 50 - (now - lastSentMs));
+      }
+    }
+
     function updateJoy(clientX, clientY) {
       const rect = joyZone.getBoundingClientRect();
       const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
@@ -1481,7 +1552,10 @@
       return a + diff * t;
     }
 
+    // ================= RENDER LOOP =================
+    const itemCounts = { dust: 0, paper: 0, crumbs: 0, gold: 0, turbo: 0 };
     let lastFrameMs = performance.now();
+
     function animate(nowMs) {
       requestAnimationFrame(animate);
       const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastFrameMs) / 1000));
@@ -1538,7 +1612,7 @@
         aliveIds.add(p.id);
         let mesh = playerMeshes.get(p.id);
         if (!mesh) {
-          mesh = buildVortex3D(p.sk, p.n);
+          mesh = buildVortex3D(p.sk, p.n, isHost); // projektor dobija lakse modele
           scene.add(mesh); playerMeshes.set(p.id, mesh);
         }
         let sp = smoothPos.get(p.id);
@@ -1552,33 +1626,38 @@
         const ud = mesh.userData;
         ud.bodyGroup.rotation.y = sp.rot;
         ud.turboRing.visible = (p.tb === 1);
-        ud.turboRing.rotation.z = nowMs * 0.01;
+        if (p.tb === 1) ud.turboRing.rotation.z = nowMs * 0.01;
         ud.ledMat.color.setHex(p.tb ? 0x38bdf8 : (p.sl ? 0xef4444 : 0x60a5fa));
         ud.ledMat.emissive.setHex(p.tb ? 0x38bdf8 : (p.sl ? 0xef4444 : 0x3b82f6));
 
         if (ud.propellerMesh) ud.propellerMesh.rotation.y = nowMs * 0.03;
-        ud.brushes.forEach((b, idx) => { b.rotation.y = nowMs * 0.02 * (idx === 0 ? -1 : 1); });
-        ud.googlyPupils.forEach((gp) => {
+        for (let bi = 0; bi < ud.brushes.length; bi++) ud.brushes[bi].rotation.y = nowMs * 0.02 * (bi === 0 ? -1 : 1);
+        for (const gp of ud.googlyPupils) {
           gp.mesh.position.z = gp.baseZ + Math.sin(nowMs * 0.012 + gp.baseZ * 10) * 0.012;
-        });
+        }
       }
       for (const [id, mesh] of playerMeshes.entries()) {
         if (!aliveIds.has(id)) { scene.remove(mesh); playerMeshes.delete(id); smoothPos.delete(id); }
       }
 
-      const list = latestState.it;
-      for (let i = 0; i < itemPool.length; i++) {
-        const poolObj = itemPool[i];
-        if (i >= list.length) { poolObj.g.visible = false; continue; }
+      // Predmeti preko InstancedMesh (5 draw poziva)
+      itemCounts.dust = itemCounts.paper = itemCounts.crumbs = itemCounts.gold = itemCounts.turbo = 0;
+      const list = latestState.it || [];
+      for (let i = 0; i < list.length; i++) {
         const it = list[i];
-        poolObj.g.visible = true;
-        poolObj.g.position.set(to3DX(it.x), 0.14 + Math.sin(nowMs * 0.005 + i) * 0.04, to3DZ(it.y));
-        poolObj.g.rotation.y = nowMs * 0.003 + i;
-        poolObj.mDust.visible = (it.tp === 'dust');
-        poolObj.mPaper.visible = (it.tp === 'paper');
-        poolObj.mCrumbs.visible = (it.tp === 'crumbs');
-        poolObj.mGold.visible = (it.tp === 'gold');
-        poolObj.mTurbo.visible = (it.tp === 'turbo');
+        const m = itemMeshes[it.tp];
+        if (!m) continue;
+        const c = itemCounts[it.tp];
+        if (c >= ITEM_CAP) continue;
+        itemCounts[it.tp] = c + 1;
+        itemDummy.position.set(to3DX(it.x), 0.14 + Math.sin(nowMs * 0.005 + it.x * 0.013) * 0.04, to3DZ(it.y));
+        itemDummy.rotation.set(it.tp === 'turbo' ? Math.PI / 2 : 0, nowMs * 0.003 + it.y * 0.01, 0);
+        itemDummy.updateMatrix();
+        m.setMatrixAt(c, itemDummy.matrix);
+      }
+      for (const k of Object.keys(itemMeshes)) {
+        itemMeshes[k].count = itemCounts[k];
+        itemMeshes[k].instanceMatrix.needsUpdate = true;
       }
 
       const mePos = smoothPos.get(myId);
@@ -1587,7 +1666,7 @@
         const meUnder = mePos && mePos.x >= r.x - 26 && mePos.x <= r.x + r.w + 26 &&
                         mePos.y >= r.y - 26 && mePos.y <= r.y + r.h + 26;
         const targetOp = meUnder ? 0.24 : (isHost ? fz.hostOp : 0.98);
-        fz.mats.forEach(m => { m.opacity += (targetOp - m.opacity) * 0.2; });
+        for (const m of fz.mats) m.opacity += (targetOp - m.opacity) * 0.2;
       }
 
       if (isHost) {
