@@ -1,4 +1,3 @@
-
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
@@ -24,7 +23,9 @@ const PLAYER_R = 24;
 const BASE_SPEED = 365;
 const TURBO_SPEED = 580;
 const SLOW_SPEED = 185;
-const MAX_ITEMS = 240;
+const MAX_ITEMS = 150;
+
+const ITEM_TYPES = ['dust', 'paper', 'crumbs', 'gold', 'turbo'];
 
 const SOLIDS = [
   { x: 45, y: 740, w: 150, h: 440, type: 'wardrobe' },
@@ -93,7 +94,8 @@ let timeLeft = ROUND_SECONDS;
 let roundEndTime = 0;
 let players = new Map();
 let items = [];
-let nextItemId = 1;
+let itemsDirty = false;
+let lastItemsEmit = 0;
 
 function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
@@ -167,32 +169,52 @@ function spawnItem() {
     const z = zones[Math.floor(Math.random() * zones.length)];
     const x = z.x + 25 + Math.random() * (z.w - 50);
     const y = z.y + 25 + Math.random() * (z.h - 50);
-    items.push({ id: nextItemId++, x, y, type: 'gold', pts: 3, r: 15 });
+    items.push({ x: Math.round(x), y: Math.round(y), tc: 3, pts: 3, r: 15 }); // 3 = gold
     return;
   }
 
-  let type = 'dust', pts = 1, r = 12;
-  if (roll < 0.41) { type = 'turbo'; pts = 3; r = 16; }
-  else if (roll < 0.58) { type = 'paper'; pts = 2; r = 13; }
-  else if (roll < 0.74) { type = 'crumbs'; pts = 2; r = 13; }
+  let tc = 0, pts = 1, r = 12; // 0 = dust
+  if (roll < 0.41) { tc = 4; pts = 3; r = 16; } // 4 = turbo
+  else if (roll < 0.58) { tc = 1; pts = 2; r = 13; } // 1 = paper
+  else if (roll < 0.74) { tc = 2; pts = 2; r = 13; } // 2 = crumbs
 
   for (let tries = 0; tries < 25; tries++) {
     const x = 80 + Math.random() * (MAP_W - 160);
     const y = 80 + Math.random() * (MAP_H - 160);
     if (!isInsideSolid(x, y, r + 10)) {
-      if (type === 'dust' && isUnderSecretZone(x, y)) {
-        type = 'gold'; pts = 3; r = 15;
+      if (tc === 0 && isUnderSecretZone(x, y)) {
+        tc = 3; pts = 3; r = 15;
       }
-      items.push({ id: nextItemId++, x, y, type, pts, r });
+      items.push({ x: Math.round(x), y: Math.round(y), tc, pts, r });
       return;
     }
   }
 }
 
 function refillItems() {
-  while (items.length < MAX_ITEMS) spawnItem();
+  let added = false;
+  while (items.length < MAX_ITEMS) {
+    spawnItem();
+    added = true;
+  }
+  if (added) itemsDirty = true;
 }
 refillItems();
+
+// Kompaktan niz za predmete: [x1, y1, tc1, x2, y2, tc2, ...]
+function packItems() {
+  const arr = [];
+  for (const i of items) {
+    arr.push(i.x, i.y, i.tc);
+  }
+  return arr;
+}
+
+function getRoster() {
+  return Array.from(players.values()).map((p) => ({
+    id: p.id, n: p.name, sk: p.skin
+  }));
+}
 
 function getLeaderboard() {
   return Array.from(players.values())
@@ -216,7 +238,9 @@ io.on('connection', (socket) => {
   socket.emit('mapInit', {
     map: MAP_CONFIG,
     state: gameState,
-    timeLeft: Math.ceil(timeLeft)
+    timeLeft: Math.ceil(timeLeft),
+    roster: getRoster(),
+    items: packItems()
   });
 
   socket.on('joinPlayer', (payload) => {
@@ -245,7 +269,8 @@ io.on('connection', (socket) => {
       slowCooldown: 0,
       skin: sanitizeSkin(payload?.skin)
     });
-    socket.emit('joined', { id: socket.id, playerCount: players.size });
+    io.emit('roster', getRoster());
+    socket.emit('joined', { id: socket.id });
   });
 
   socket.on('joinHost', (pin) => {
@@ -292,7 +317,8 @@ io.on('connection', (socket) => {
       p.x = pos.x; p.y = pos.y;
       p.score = 0; p.turboCharge = 40; p.turboUntil = 0; p.slowUntil = 0;
     }
-    io.emit('roundStarted', { timeLeft: ROUND_SECONDS });
+    io.emit('roundStarted', { timeLeft: ROUND_SECONDS, items: packItems() });
+    itemsDirty = false;
   });
 
   socket.on('hostReset', () => {
@@ -304,16 +330,19 @@ io.on('connection', (socket) => {
     for (const p of players.values()) {
       p.score = 0; p.turboCharge = 45; p.turboUntil = 0; p.slowUntil = 0;
     }
-    io.emit('roundReset');
+    io.emit('roundReset', { items: packItems() });
+    itemsDirty = false;
   });
 
   socket.on('disconnect', () => {
-    players.delete(socket.id);
+    if (players.delete(socket.id)) {
+      io.emit('roster', getRoster());
+    }
   });
 });
 
-// ================= GAME LOOP (30 FPS za glatko kretanje bez seckanja) =================
-const DT = 0.033;
+// ================= OPTIMIZOVANI 20 Hz SERVER TICK =================
+const DT = 0.05;
 setInterval(() => {
   const now = Date.now();
 
@@ -378,30 +407,42 @@ setInterval(() => {
       const pickupR = isTurbo ? PLAYER_R + 30 : PLAYER_R + 8;
       if (Math.hypot(p.x - it.x, p.y - it.y) < pickupR + it.r) {
         if (gameState === 'playing') p.score += it.pts;
-        if (it.type === 'turbo') {
+        if (it.tc === 4) {
           p.turboCharge = 100;
           p.turboUntil = now + 3400;
         } else {
           p.turboCharge = Math.min(100, p.turboCharge + it.pts * 10);
         }
         items.splice(idx, 1);
+        itemsDirty = true;
         break;
       }
     }
   }
   refillItems();
 
+  // Salji predmete samo kad se promene (najvise na svakih 150ms)
+  if (itemsDirty && now - lastItemsEmit >= 150) {
+    io.emit('items', packItems());
+    itemsDirty = false;
+    lastItemsEmit = now;
+  }
+
+  // Salji SAMO lagane pozicije i poene (bez skinova i imena!)
   io.emit('state', {
     st: gameState,
     t: Math.ceil(timeLeft),
     p: pArr.map((p) => ({
-      id: p.id, n: p.name, x: Math.round(p.x), y: Math.round(p.y),
-      a: Number(p.angle.toFixed(2)), s: p.score, tc: Math.round(p.turboCharge),
-      tb: now < p.turboUntil ? 1 : 0, sl: now < p.slowUntil ? 1 : 0, sk: p.skin
-    })),
-    it: items.map((i) => ({ x: Math.round(i.x), y: Math.round(i.y), tp: i.type }))
+      id: p.id,
+      x: Math.round(p.x),
+      y: Math.round(p.y),
+      a: Number(p.angle.toFixed(2)),
+      s: p.score,
+      tc: Math.round(p.turboCharge),
+      f: (now < p.turboUntil ? 1 : 0) | (now < p.slowUntil ? 2 : 0)
+    }))
   });
-}, 33);
+}, 50);
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
