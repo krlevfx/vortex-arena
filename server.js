@@ -23,9 +23,9 @@ const PLAYER_R = 24;
 const BASE_SPEED = 365;
 const TURBO_SPEED = 580;
 const SLOW_SPEED = 185;
-const MAX_ITEMS = 150;
+const MAX_ITEMS = 240;
 
-const ITEM_TYPES = ['dust', 'paper', 'crumbs', 'gold', 'turbo'];
+const ITEM_TYPE_IDX = { dust: 0, paper: 1, crumbs: 2, gold: 3, turbo: 4 };
 
 const SOLIDS = [
   { x: 45, y: 740, w: 150, h: 440, type: 'wardrobe' },
@@ -94,8 +94,10 @@ let timeLeft = ROUND_SECONDS;
 let roundEndTime = 0;
 let players = new Map();
 let items = [];
-let itemsDirty = false;
-let lastItemsEmit = 0;
+let nextItemId = 1;
+let nextNid = 1;
+let pendingAddedItems = [];
+let pendingRemovedIds = [];
 
 function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
@@ -162,59 +164,51 @@ function getSafeSpawn() {
   return { x: 900, y: 1200 };
 }
 
-function spawnItem() {
+function packItem(it) {
+  return [it.id, Math.round(it.x), Math.round(it.y), ITEM_TYPE_IDX[it.type]];
+}
+
+function spawnItem(trackDelta = true) {
   const roll = Math.random();
   if (roll < 0.34) {
     const zones = [...UNDERBEDS, ...UNDERDESKS, ...UNDERMATS];
     const z = zones[Math.floor(Math.random() * zones.length)];
     const x = z.x + 25 + Math.random() * (z.w - 50);
     const y = z.y + 25 + Math.random() * (z.h - 50);
-    items.push({ x: Math.round(x), y: Math.round(y), tc: 3, pts: 3, r: 15 }); // 3 = gold
+    const it = { id: nextItemId++, x, y, type: 'gold', pts: 3, r: 15 };
+    items.push(it);
+    if (trackDelta) pendingAddedItems.push(packItem(it));
     return;
   }
 
-  let tc = 0, pts = 1, r = 12; // 0 = dust
-  if (roll < 0.41) { tc = 4; pts = 3; r = 16; } // 4 = turbo
-  else if (roll < 0.58) { tc = 1; pts = 2; r = 13; } // 1 = paper
-  else if (roll < 0.74) { tc = 2; pts = 2; r = 13; } // 2 = crumbs
+  let type = 'dust', pts = 1, r = 12;
+  if (roll < 0.41) { type = 'turbo'; pts = 3; r = 16; }
+  else if (roll < 0.58) { type = 'paper'; pts = 2; r = 13; }
+  else if (roll < 0.74) { type = 'crumbs'; pts = 2; r = 13; }
 
   for (let tries = 0; tries < 25; tries++) {
     const x = 80 + Math.random() * (MAP_W - 160);
     const y = 80 + Math.random() * (MAP_H - 160);
     if (!isInsideSolid(x, y, r + 10)) {
-      if (tc === 0 && isUnderSecretZone(x, y)) {
-        tc = 3; pts = 3; r = 15;
+      if (type === 'dust' && isUnderSecretZone(x, y)) {
+        type = 'gold'; pts = 3; r = 15;
       }
-      items.push({ x: Math.round(x), y: Math.round(y), tc, pts, r });
+      const it = { id: nextItemId++, x, y, type, pts, r };
+      items.push(it);
+      if (trackDelta) pendingAddedItems.push(packItem(it));
       return;
     }
   }
 }
 
-function refillItems() {
-  let added = false;
-  while (items.length < MAX_ITEMS) {
-    spawnItem();
-    added = true;
+function refillItems(trackDelta = true) {
+  let safety = 0;
+  while (items.length < MAX_ITEMS && safety < 400) {
+    spawnItem(trackDelta);
+    safety++;
   }
-  if (added) itemsDirty = true;
 }
-refillItems();
-
-// Kompaktan niz za predmete: [x1, y1, tc1, x2, y2, tc2, ...]
-function packItems() {
-  const arr = [];
-  for (const i of items) {
-    arr.push(i.x, i.y, i.tc);
-  }
-  return arr;
-}
-
-function getRoster() {
-  return Array.from(players.values()).map((p) => ({
-    id: p.id, n: p.name, sk: p.skin
-  }));
-}
+refillItems(false);
 
 function getLeaderboard() {
   return Array.from(players.values())
@@ -222,6 +216,10 @@ function getLeaderboard() {
     .map((p, idx) => ({
       rank: idx + 1, id: p.id, name: p.name, score: p.score, skin: p.skin
     }));
+}
+
+function getAllPlayerMetas() {
+  return Array.from(players.values()).map((p) => [p.nid, p.id, p.name, p.skin]);
 }
 
 function sanitizeSkin(raw) {
@@ -239,8 +237,12 @@ io.on('connection', (socket) => {
     map: MAP_CONFIG,
     state: gameState,
     timeLeft: Math.ceil(timeLeft),
-    roster: getRoster(),
-    items: packItems()
+    metas: getAllPlayerMetas(),
+    items: items.map(packItem)
+  });
+
+  socket.on('requestMeta', () => {
+    socket.emit('allMeta', getAllPlayerMetas());
   });
 
   socket.on('joinPlayer', (payload) => {
@@ -254,8 +256,10 @@ io.on('connection', (socket) => {
       .slice(0, 14) || `Vortex #${Math.floor(10 + Math.random() * 89)}`;
 
     const pos = getSafeSpawn();
-    players.set(socket.id, {
+    const nid = nextNid++;
+    const p = {
       id: socket.id,
+      nid,
       name: cleanName,
       x: pos.x,
       y: pos.y,
@@ -268,9 +272,10 @@ io.on('connection', (socket) => {
       slowUntil: 0,
       slowCooldown: 0,
       skin: sanitizeSkin(payload?.skin)
-    });
-    io.emit('roster', getRoster());
-    socket.emit('joined', { id: socket.id });
+    };
+    players.set(socket.id, p);
+    socket.emit('joined', { id: socket.id, nid, playerCount: players.size });
+    io.emit('playerMeta', [p.nid, p.id, p.name, p.skin]);
   });
 
   socket.on('joinHost', (pin) => {
@@ -310,15 +315,16 @@ io.on('connection', (socket) => {
     timeLeft = ROUND_SECONDS;
     roundEndTime = Date.now() + ROUND_SECONDS * 1000;
     items = [];
-    refillItems();
+    pendingAddedItems = [];
+    pendingRemovedIds = [];
+    refillItems(false);
 
     for (const p of players.values()) {
       const pos = getSafeSpawn();
       p.x = pos.x; p.y = pos.y;
-      p.score = 0; p.turboCharge = 40; p.turboUntil = 0; p.slowUntil = 0;
+      p.score = 0; p.turboCharge = 40; p.turboUntil = 0; p.slowUntil = 0; p.slowCooldown = 0;
     }
-    io.emit('roundStarted', { timeLeft: ROUND_SECONDS, items: packItems() });
-    itemsDirty = false;
+    io.emit('roundStarted', { timeLeft: ROUND_SECONDS, items: items.map(packItem) });
   });
 
   socket.on('hostReset', () => {
@@ -326,23 +332,26 @@ io.on('connection', (socket) => {
     gameState = 'lobby';
     timeLeft = ROUND_SECONDS;
     items = [];
-    refillItems();
+    pendingAddedItems = [];
+    pendingRemovedIds = [];
+    refillItems(false);
     for (const p of players.values()) {
-      p.score = 0; p.turboCharge = 45; p.turboUntil = 0; p.slowUntil = 0;
+      p.score = 0; p.turboCharge = 45; p.turboUntil = 0; p.slowUntil = 0; p.slowCooldown = 0;
     }
-    io.emit('roundReset', { items: packItems() });
-    itemsDirty = false;
+    io.emit('roundReset', { items: items.map(packItem) });
   });
 
   socket.on('disconnect', () => {
-    if (players.delete(socket.id)) {
-      io.emit('roster', getRoster());
+    const p = players.get(socket.id);
+    if (p) {
+      players.delete(socket.id);
+      io.emit('playerLeft', p.nid);
     }
   });
 });
 
-// ================= OPTIMIZOVANI 20 Hz SERVER TICK =================
-const DT = 0.05;
+// ================= GAME LOOP (25 FPS, kompaktan paket za 30+ telefona) =================
+const DT = 0.04;
 setInterval(() => {
   const now = Date.now();
 
@@ -407,42 +416,40 @@ setInterval(() => {
       const pickupR = isTurbo ? PLAYER_R + 30 : PLAYER_R + 8;
       if (Math.hypot(p.x - it.x, p.y - it.y) < pickupR + it.r) {
         if (gameState === 'playing') p.score += it.pts;
-        if (it.tc === 4) {
+        if (it.type === 'turbo') {
           p.turboCharge = 100;
           p.turboUntil = now + 3400;
         } else {
           p.turboCharge = Math.min(100, p.turboCharge + it.pts * 10);
         }
+        pendingRemovedIds.push(it.id);
         items.splice(idx, 1);
-        itemsDirty = true;
         break;
       }
     }
   }
-  refillItems();
+  refillItems(true);
 
-  // Salji predmete samo kad se promene (najvise na svakih 150ms)
-  if (itemsDirty && now - lastItemsEmit >= 150) {
-    io.emit('items', packItems());
-    itemsDirty = false;
-    lastItemsEmit = now;
-  }
-
-  // Salji SAMO lagane pozicije i poene (bez skinova i imena!)
-  io.emit('state', {
-    st: gameState,
+  const payload = {
+    st: gameState === 'lobby' ? 0 : (gameState === 'playing' ? 1 : 2),
     t: Math.ceil(timeLeft),
-    p: pArr.map((p) => ({
-      id: p.id,
-      x: Math.round(p.x),
-      y: Math.round(p.y),
-      a: Number(p.angle.toFixed(2)),
-      s: p.score,
-      tc: Math.round(p.turboCharge),
-      f: (now < p.turboUntil ? 1 : 0) | (now < p.slowUntil ? 2 : 0)
-    }))
-  });
-}, 50);
+    p: pArr.map((p) => [
+      p.nid,
+      Math.round(p.x),
+      Math.round(p.y),
+      Math.round(p.angle * 100),
+      p.score,
+      Math.round(p.turboCharge),
+      (now < p.turboUntil ? 1 : 0) | (now < p.slowUntil ? 2 : 0)
+    ])
+  };
+  if (pendingRemovedIds.length > 0) payload.rm = pendingRemovedIds;
+  if (pendingAddedItems.length > 0) payload.add = pendingAddedItems;
+
+  io.emit('state', payload);
+  pendingRemovedIds = [];
+  pendingAddedItems = [];
+}, 40);
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
