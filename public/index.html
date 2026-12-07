@@ -28,7 +28,7 @@
     .brand-title { font-size: 24px; font-weight: 900; letter-spacing: 3px; margin: 2px 0; text-align: center; }
     .brand-sub { font-size: 11px; color: #a3a3a3; letter-spacing: 1px; margin-bottom: 10px; text-align: center; }
     .card {
-      width: 100%; max-width: 820px;
+      width: 100%; max-width: 840px;
       background: #161616; border: 1px solid #2d2d2d;
       border-radius: 16px; padding: 14px;
       box-shadow: 0 14px 40px rgba(0,0,0,0.65);
@@ -98,6 +98,10 @@
       display: none; position: absolute; inset: 0; pointer-events: none; z-index: 18;
       background: radial-gradient(circle, transparent 35%, rgba(220, 38, 38, 0.78) 100%);
     }
+    #shockFlash {
+      display: none; position: absolute; inset: 0; pointer-events: none; z-index: 18;
+      background: radial-gradient(circle, transparent 35%, rgba(250, 204, 21, 0.75) 100%);
+    }
 
     .hud-top {
       position: absolute; top: 8px; left: 10px; right: 10px;
@@ -163,10 +167,10 @@
 
     #turboBtn {
       position: absolute; bottom: 16px; right: 16px;
-      width: 88px; height: 88px; border-radius: 50%;
+      width: 84px; height: 84px; border-radius: 50%;
       border: 3px solid #525252;
       background: rgba(20, 20, 20, 0.84);
-      color: #9ca3af; font-weight: 900; font-size: 11.5px;
+      color: #9ca3af; font-weight: 900; font-size: 11px;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       cursor: pointer; text-align: center; line-height: 1.2; z-index: 10;
     }
@@ -176,6 +180,23 @@
       color: #ffffff;
       box-shadow: 0 0 22px rgba(56, 189, 248, 0.65);
       animation: pulse 1s infinite alternate;
+    }
+
+    #zapBtn {
+      position: absolute; bottom: 16px; right: 110px;
+      width: 74px; height: 74px; border-radius: 50%;
+      border: 3px solid #525252;
+      background: rgba(20, 20, 20, 0.84);
+      color: #9ca3af; font-weight: 900; font-size: 10.5px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      cursor: pointer; text-align: center; line-height: 1.15; z-index: 10;
+    }
+    #zapBtn.ready {
+      border-color: #facc15;
+      background: radial-gradient(circle, #eab308, #422006);
+      color: #ffffff;
+      box-shadow: 0 0 22px rgba(250, 204, 21, 0.78);
+      animation: pulse 0.8s infinite alternate;
     }
     @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.06); } }
 
@@ -190,7 +211,8 @@
       #liveBoard h4 { display: none; }
       #joystickZone { width: 94px; height: 94px; bottom: 10px; left: 12px; }
       #joystickKnob { width: 38px; height: 38px; }
-      #turboBtn { width: 74px; height: 74px; bottom: 12px; right: 12px; font-size: 10.5px; }
+      #turboBtn { width: 72px; height: 72px; bottom: 12px; right: 12px; font-size: 10px; }
+      #zapBtn { width: 64px; height: 64px; bottom: 14px; right: 92px; font-size: 9.5px; }
     }
 
     #hostControls {
@@ -249,7 +271,7 @@
 
   <div id="lobby">
     <div class="brand-title">VORTEX ARENA</div>
-    <div class="brand-sub">TURN CHAOS INTO ORDER • ČUVAJ SE RAZREDNOG!</div>
+    <div class="brand-sub">TURN CHAOS INTO ORDER • ČUVAJ SE RAZREDNOG I STRUJE!</div>
 
     <div class="card">
       <div class="lobby-left">
@@ -286,6 +308,7 @@
   <div id="gameScreen">
     <div id="gameContainer"></div>
     <div id="hitFlash"></div>
+    <div id="shockFlash"></div>
 
     <div class="hud-top" id="hudTop">
       <div class="pill" id="hudScore">Poeni: 0</div>
@@ -307,6 +330,7 @@
     </div>
 
     <div id="joystickZone"><div id="joystickKnob"></div></div>
+    <button id="zapBtn">⚡ STRUJA<br><span id="zapPct">0/100</span></button>
     <button id="turboBtn">TURBO<br><span id="turboPct">45%</span></button>
 
     <div id="hostControls">
@@ -375,22 +399,11 @@
       } catch (e) {}
     }
 
-    function sfxPickup(isBig) {
-      playTone(isBig ? 660 : 480, isBig ? 980 : 680, 0.11, 'triangle', 0.12);
-      buzz(isBig ? 35 : 18);
-    }
-    function sfxTurbo() {
-      playTone(260, 920, 0.35, 'sawtooth', 0.12);
-      buzz([40, 30, 70]);
-    }
-    function sfxHitBall() {
-      playTone(190, 55, 0.40, 'square', 0.24);
-      buzz([170, 45, 170]);
-    }
-    function sfxSlow() {
-      playTone(240, 110, 0.22, 'sawtooth', 0.10);
-      buzz(65);
-    }
+    function sfxPickup(isBig) { playTone(isBig ? 660 : 480, isBig ? 980 : 680, 0.11, 'triangle', 0.12); buzz(isBig ? 35 : 18); }
+    function sfxTurbo() { playTone(260, 920, 0.35, 'sawtooth', 0.12); buzz([40, 30, 70]); }
+    function sfxHitBall() { playTone(190, 55, 0.40, 'square', 0.24); buzz([170, 45, 170]); }
+    function sfxZap() { playTone(980, 220, 0.28, 'sawtooth', 0.18); buzz([70, 20, 90]); }
+    function sfxSlow() { playTone(240, 110, 0.22, 'sawtooth', 0.10); buzz(65); }
 
     const COLORS = [
       { id: '#181818', name: 'Crna' },
@@ -425,9 +438,13 @@
       { id: 'crown', label: 'Kraljevska kruna' },
       { id: 'siren', label: 'Policijska rotacija' },
       { id: 'bunny', label: 'Zeka uši' },
+      { id: 'duck', label: 'Patkica' },
+      { id: 'flame', label: 'Plamen' },
+      { id: 'mohawk', label: 'Pank čirokana' },
       { id: 'ufo', label: 'UFO antena' },
       { id: 'propeller', label: 'Propeler' },
       { id: 'headphones', label: 'Gejmerske slušalice' },
+      { id: 'chef', label: 'Kuvar' },
       { id: 'cap', label: 'Kačket' },
       { id: 'tophat', label: 'Cilindar' },
       { id: 'viking', label: 'Vikinški šlem' },
@@ -442,6 +459,10 @@
       { id: 'hypno', label: 'Hipno spirale' },
       { id: 'laser', label: 'Laser oči' },
       { id: 'angry', label: 'Ljutko' },
+      { id: 'alien', label: 'Vanzemaljac' },
+      { id: 'cyclops', label: 'Kiklop' },
+      { id: 'wink', label: 'Namig' },
+      { id: 'fireeyes', label: 'Vatreni pogled' },
       { id: 'cyber', label: 'Sajber vizir' },
       { id: 'boss', label: 'Boss piksel' },
       { id: 'clout', label: 'Reper retro' },
@@ -498,9 +519,7 @@
         g.fillStyle = '#22c55e'; g.font = 'bold 22px monospace';
         const chars = '01VORTEX10';
         for (let x = 20; x < 500; x += 36) {
-          for (let y = 30; y < 500; y += 32) {
-            g.fillText(chars[(x + y) % chars.length], x, y);
-          }
+          for (let y = 30; y < 500; y += 32) g.fillText(chars[(x + y) % chars.length], x, y);
         }
       } else if (pattern === 'galaxy') {
         const rg = g.createRadialGradient(256, 256, 20, 256, 256, 260);
@@ -513,19 +532,12 @@
       } else if (pattern === 'lava') {
         g.fillStyle = 'rgba(20, 5, 5, 0.55)'; g.fillRect(0, 0, 512, 512);
         g.strokeStyle = '#f97316'; g.lineWidth = 10;
-        for (let i = 0; i < 12; i++) {
-          g.beginPath(); g.moveTo(0, i * 44); g.bezierCurveTo(180, i * 38 + 45, 330, i * 45 - 45, 512, i * 42); g.stroke();
-        }
+        for (let i = 0; i < 12; i++) { g.beginPath(); g.moveTo(0, i * 44); g.bezierCurveTo(180, i * 38 + 45, 330, i * 45 - 45, 512, i * 42); g.stroke(); }
         g.strokeStyle = '#facc15'; g.lineWidth = 4;
-        for (let i = 0; i < 12; i++) {
-          g.beginPath(); g.moveTo(0, i * 44); g.bezierCurveTo(180, i * 38 + 45, 330, i * 45 - 45, 512, i * 42); g.stroke();
-        }
+        for (let i = 0; i < 12; i++) { g.beginPath(); g.moveTo(0, i * 44); g.bezierCurveTo(180, i * 38 + 45, 330, i * 45 - 45, 512, i * 42); g.stroke(); }
       } else if (pattern === 'marble') {
         g.strokeStyle = hi;
-        for (let v = 0; v < 14; v++) {
-          g.lineWidth = (v % 3) + 2;
-          g.beginPath(); g.moveTo(0, v * 38); g.bezierCurveTo(170, v * 32 + 40, 340, v * 42 - 40, 512, v * 36); g.stroke();
-        }
+        for (let v = 0; v < 14; v++) { g.lineWidth = (v % 3) + 2; g.beginPath(); g.moveTo(0, v * 38); g.bezierCurveTo(170, v * 32 + 40, 340, v * 42 - 40, 512, v * 36); g.stroke(); }
       } else if (pattern === 'racing') {
         g.fillStyle = hi; g.fillRect(0, 196, 512, 44); g.fillRect(0, 272, 512, 44);
         g.fillStyle = mid; g.fillRect(0, 180, 512, 8); g.fillRect(0, 324, 512, 8);
@@ -558,27 +570,18 @@
     function makeVortexHoodieLogoTex() {
       const c = document.createElement('canvas'); c.width = 256; c.height = 110;
       const g = c.getContext('2d');
-      g.fillStyle = '#0d0d0d';
-      g.fillRect(6, 6, 244, 98);
+      g.fillStyle = '#0d0d0d'; g.fillRect(6, 6, 244, 98);
       g.strokeStyle = '#3f3f46'; g.lineWidth = 4;
-      for (let i = -50; i < 300; i += 34) {
-        g.beginPath(); g.moveTo(i, 6); g.lineTo(i + 45, 104); g.stroke();
-      }
-      g.strokeStyle = '#f5f5f5'; g.lineWidth = 6;
-      g.strokeRect(8, 8, 240, 94);
-      g.fillStyle = '#ffffff';
-      g.font = '900 54px Arial';
-      g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (let i = -50; i < 300; i += 34) { g.beginPath(); g.moveTo(i, 6); g.lineTo(i + 45, 104); g.stroke(); }
+      g.strokeStyle = '#f5f5f5'; g.lineWidth = 6; g.strokeRect(8, 8, 240, 94);
+      g.fillStyle = '#ffffff'; g.font = '900 54px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText('Vortex', 128, 57);
-      const tex = new THREE.CanvasTexture(c);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      return tex;
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; return tex;
     }
 
     function makeBasketballTex() {
       const c = document.createElement('canvas'); c.width = 256; c.height = 128;
-      const g = c.getContext('2d');
-      g.fillStyle = '#ea580c'; g.fillRect(0, 0, 256, 128);
+      const g = c.getContext('2d'); g.fillStyle = '#ea580c'; g.fillRect(0, 0, 256, 128);
       g.strokeStyle = '#18181b'; g.lineWidth = 6;
       g.beginPath(); g.moveTo(0, 64); g.lineTo(256, 64); g.stroke();
       g.beginPath(); g.moveTo(128, 0); g.lineTo(128, 128); g.stroke();
@@ -648,13 +651,10 @@
 
     function makeHypnoTexture() {
       const c = document.createElement('canvas'); c.width = 128; c.height = 128;
-      const g = c.getContext('2d');
-      g.fillStyle = '#ffffff'; g.fillRect(0, 0, 128, 128);
-      g.strokeStyle = '#111111'; g.lineWidth = 8;
-      g.beginPath();
+      const g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, 128, 128);
+      g.strokeStyle = '#111111'; g.lineWidth = 8; g.beginPath();
       for (let a = 0; a < 22; a += 0.25) {
-        const r = a * 2.8;
-        const x = 64 + Math.cos(a) * r, y = 64 + Math.sin(a) * r;
+        const r = a * 2.8, x = 64 + Math.cos(a) * r, y = 64 + Math.sin(a) * r;
         if (a === 0) g.moveTo(x, y); else g.lineTo(x, y);
       }
       g.stroke();
@@ -679,9 +679,7 @@
       g.fillText(text, 128, 33);
       const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
-      sp.scale.set(scaleW, scaleW * 0.25, 1);
-      sp.position.y = yPos;
-      sp.renderOrder = 999;
+      sp.scale.set(scaleW, scaleW * 0.25, 1); sp.position.y = yPos; sp.renderOrder = 999;
       return sp;
     }
 
@@ -726,24 +724,17 @@
       const hoodieDark = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.8 });
 
       for (const sx of [-0.14, 0.14]) {
-        const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.28), shoeMat);
-        shoe.position.set(sx, 0.06, 0.04); shoe.castShadow = true; bodyPivot.add(shoe);
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.085, 0.62, 12), pantsMat);
-        leg.position.set(sx, 0.43, 0); leg.castShadow = true; bodyPivot.add(leg);
-        const cargo = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.16, 0.14), pocketMat);
-        cargo.position.set(sx + (sx > 0 ? 0.095 : -0.095), 0.46, 0); bodyPivot.add(cargo);
+        const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.28), shoeMat); shoe.position.set(sx, 0.06, 0.04); shoe.castShadow = true; bodyPivot.add(shoe);
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.085, 0.62, 12), pantsMat); leg.position.set(sx, 0.43, 0); leg.castShadow = true; bodyPivot.add(leg);
+        const cargo = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.16, 0.14), pocketMat); cargo.position.set(sx + (sx > 0 ? 0.095 : -0.095), 0.46, 0); bodyPivot.add(cargo);
       }
 
       const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.25, 0.64, 16), hoodieMat);
-      torso.scale.set(1.12, 1, 0.78);
-      torso.position.y = 1.04; torso.castShadow = true; bodyPivot.add(torso);
+      torso.scale.set(1.12, 1, 0.78); torso.position.y = 1.04; torso.castShadow = true; bodyPivot.add(torso);
 
-      const kengur = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.06), hoodieDark);
-      kengur.position.set(0, 0.86, 0.20); bodyPivot.add(kengur);
-
+      const kengur = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.06), hoodieDark); kengur.position.set(0, 0.86, 0.20); bodyPivot.add(kengur);
       const hoodCollar = new THREE.Mesh(new THREE.TorusGeometry(0.20, 0.065, 10, 18), hoodieDark);
-      hoodCollar.rotation.x = Math.PI / 2 + 0.18;
-      hoodCollar.position.set(0, 1.35, -0.04); bodyPivot.add(hoodCollar);
+      hoodCollar.rotation.x = Math.PI / 2 + 0.18; hoodCollar.position.set(0, 1.35, -0.04); bodyPivot.add(hoodCollar);
 
       const logoBadge = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.14), new THREE.MeshBasicMaterial({ map: makeVortexHoodieLogoTex() }));
       logoBadge.position.set(0, 1.12, 0.22); bodyPivot.add(logoBadge);
@@ -764,12 +755,10 @@
       bodyPivot.add(leftArm);
 
       const headGroup = new THREE.Group(); headGroup.position.set(0, 1.62, 0); bodyPivot.add(headGroup);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.23, 20, 18), skinMat);
-      head.scale.set(0.96, 1.05, 0.96); head.castShadow = true; headGroup.add(head);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.23, 20, 18), skinMat); head.scale.set(0.96, 1.05, 0.96); head.castShadow = true; headGroup.add(head);
 
       for (const sx of [-0.21, 0.21]) {
-        const ear = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), skinMat);
-        ear.position.set(sx, 0.01, 0); headGroup.add(ear);
+        const ear = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), skinMat); ear.position.set(sx, 0.01, 0); headGroup.add(ear);
       }
       const hair = new THREE.Mesh(new THREE.SphereGeometry(0.238, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
       hair.position.set(0, 0.03, -0.01); hair.rotation.x = -0.18; headGroup.add(hair);
@@ -793,6 +782,7 @@
       return root;
     }
 
+    // ================= VORTEX MODEL (SVAKI SKIN JE MRDLJIV!) =================
     function buildVortex3D(skin, nameText) {
       const root = new THREE.Group();
       const bodyGroup = new THREE.Group();
@@ -848,10 +838,24 @@
         bodyGroup.add(bg); brushes.push(bg);
       }
 
+      // KAPE (sve imaju animirane delove!)
       const hatGroup = new THREE.Group();
       hatGroup.position.y = H + 0.005;
       bodyGroup.add(hatGroup);
-      let propellerMesh = null, sirenPivot = null, bunnyEars = [], ufoOrb = null;
+
+      const animHat = {
+        type: skin.hat,
+        group: hatGroup,
+        propellerMesh: null,
+        sirenPivot: null,
+        bunnyEars: [],
+        ufoOrb: null,
+        mohawkSpikes: [],
+        flames: [],
+        duckWings: [],
+        chefTop: null,
+        haloWings: []
+      };
 
       const h = skin.hat;
       if (h === 'crown') {
@@ -868,28 +872,67 @@
       } else if (h === 'siren') {
         const base = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.10, 0.035, 16), new THREE.MeshStandardMaterial({ color: 0x18181b, metalness: 0.7 }));
         base.position.y = 0.018; hatGroup.add(base);
-        sirenPivot = new THREE.Group(); sirenPivot.position.y = 0.075; hatGroup.add(sirenPivot);
+        animHat.sirenPivot = new THREE.Group(); animHat.sirenPivot.position.y = 0.075; hatGroup.add(animHat.sirenPivot);
         const redDome = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 1.8 }));
-        redDome.position.z = 0.03; sirenPivot.add(redDome);
+        redDome.position.z = 0.03; animHat.sirenPivot.add(redDome);
         const blueDome = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), new THREE.MeshStandardMaterial({ color: 0x3b82f6, emissive: 0x2563eb, emissiveIntensity: 1.8 }));
-        blueDome.position.z = -0.03; sirenPivot.add(blueDome);
+        blueDome.position.z = -0.03; animHat.sirenPivot.add(blueDome);
       } else if (h === 'bunny') {
         const white = new THREE.MeshStandardMaterial({ color: 0xfafafa, roughness: 0.85 });
         const pink = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.7 });
         for (const sz of [-0.065, 0.065]) {
           const earG = new THREE.Group(); earG.position.set(0, 0.01, sz);
-          const outer = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.21, 12), white);
-          outer.position.y = 0.11; outer.scale.x = 0.55; earG.add(outer);
-          const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.15, 10), pink);
-          inner.position.set(0.012, 0.11, 0); inner.scale.x = 0.4; earG.add(inner);
-          hatGroup.add(earG); bunnyEars.push({ earG, side: sz });
+          const outer = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.21, 12), white); outer.position.y = 0.11; outer.scale.x = 0.55; earG.add(outer);
+          const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.15, 10), pink); inner.position.set(0.012, 0.11, 0); inner.scale.x = 0.4; earG.add(inner);
+          hatGroup.add(earG); animHat.bunnyEars.push({ earG, side: sz });
+        }
+      } else if (h === 'duck') {
+        const yel = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 });
+        const ora = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 });
+        const blk = new THREE.MeshBasicMaterial({ color: 0x111111 });
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.095, 14, 12), yel); body.scale.set(1.25, 0.85, 0.9); body.position.y = 0.07; hatGroup.add(body);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 12), yel); head.position.set(0.07, 0.15, 0); hatGroup.add(head);
+        const beak = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.055, 8), ora); beak.rotation.z = -Math.PI / 2; beak.position.set(0.145, 0.14, 0); hatGroup.add(beak);
+        for (const sz of [-0.04, 0.04]) {
+          const e = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 6), blk); e.position.set(0.115, 0.17, sz); hatGroup.add(e);
+        }
+        for (const sz of [-1, 1]) {
+          const wg = new THREE.Group(); wg.position.set(0, 0.08, sz * 0.085);
+          const w = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.018, 0.06), yel); w.position.z = sz * 0.025; wg.add(w);
+          hatGroup.add(wg); animHat.duckWings.push({ wg, side: sz });
+        }
+      } else if (h === 'flame') {
+        const cols = [0xef4444, 0xf97316, 0xfacc15];
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2;
+          const m = new THREE.Mesh(
+            new THREE.ConeGeometry(0.05, 0.18 + (i % 2) * 0.05, 8),
+            new THREE.MeshStandardMaterial({ color: cols[i % 3], emissive: cols[i % 3], emissiveIntensity: 1.2 })
+          );
+          m.position.set(Math.cos(ang) * 0.055, 0.09, Math.sin(ang) * 0.055);
+          hatGroup.add(m); animHat.flames.push({ mesh: m, idx: i });
+        }
+      } else if (h === 'mohawk') {
+        const cols = [0xec4899, 0x22c55e, 0x38bdf8, 0xfacc15, 0xa855f7];
+        for (let i = 0; i < 5; i++) {
+          const sp = new THREE.Mesh(
+            new THREE.ConeGeometry(0.028, 0.15, 6),
+            new THREE.MeshStandardMaterial({ color: cols[i], emissive: cols[i], emissiveIntensity: 0.6 })
+          );
+          sp.position.set(-0.11 + i * 0.055, 0.075, 0);
+          hatGroup.add(sp); animHat.mohawkSpikes.push({ mesh: sp, idx: i });
         }
       } else if (h === 'ufo') {
         const metal = new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.85 });
         const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.14, 8), metal); stalk.position.y = 0.07; hatGroup.add(stalk);
         const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.05, 0.03, 16), metal); dish.position.y = 0.02; hatGroup.add(dish);
-        ufoOrb = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 12), new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 1.6 }));
-        ufoOrb.position.y = 0.16; hatGroup.add(ufoOrb);
+        animHat.ufoOrb = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 12), new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 1.6 }));
+        animHat.ufoOrb.position.y = 0.16; hatGroup.add(animHat.ufoOrb);
+      } else if (h === 'chef') {
+        const white = new THREE.MeshStandardMaterial({ color: 0xfafafa, roughness: 0.85 });
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.115, 0.07, 18), white); band.position.y = 0.035; hatGroup.add(band);
+        animHat.chefTop = new THREE.Group(); animHat.chefTop.position.y = 0.07; hatGroup.add(animHat.chefTop);
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 12), white); puff.scale.y = 0.72; puff.position.y = 0.07; animHat.chefTop.add(puff);
       } else if (h === 'cap') {
         const cloth = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.75 });
         const darkRed = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.7 });
@@ -938,28 +981,45 @@
         const blue = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.6 });
         hatGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), blue));
         const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.045, 8), new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.8 })); shaft.position.y = 0.14; hatGroup.add(shaft);
-        propellerMesh = new THREE.Group(); propellerMesh.position.y = 0.16;
+        animHat.propellerMesh = new THREE.Group(); animHat.propellerMesh.position.y = 0.16;
         const bladeMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.3 });
-        const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.01, 0.038), bladeMat); b1.rotation.x = 0.2; propellerMesh.add(b1);
-        const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.01, 0.28), bladeMat); b2.rotation.z = 0.2; propellerMesh.add(b2);
-        hatGroup.add(propellerMesh);
+        const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.01, 0.038), bladeMat); b1.rotation.x = 0.2; animHat.propellerMesh.add(b1);
+        const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.01, 0.28), bladeMat); b2.rotation.z = 0.2; animHat.propellerMesh.add(b2);
+        hatGroup.add(animHat.propellerMesh);
       } else if (h === 'halo') {
         const halo = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.018, 10, 24), new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xfacc15, emissiveIntensity: 1.2 }));
         halo.rotation.x = Math.PI / 2; halo.position.y = 0.145; hatGroup.add(halo);
         const wingMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x52525b, roughness: 0.4 });
         for (const sz of [-1, 1]) {
-          const w = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.015, 0.14), wingMat);
-          w.position.set(-0.04, 0.04, sz * 0.20); w.rotation.x = sz * 0.35; w.rotation.y = sz * 0.3; hatGroup.add(w);
+          const wg = new THREE.Group(); wg.position.set(-0.04, 0.04, sz * 0.16);
+          const w = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.015, 0.14), wingMat); w.position.z = sz * 0.05; wg.add(w);
+          hatGroup.add(wg); animHat.haloWings.push({ wg, side: sz });
         }
       }
 
+      // NAOCARE I OCI (ISPRED LICA, SVE SE MRDAJU!)
       const glGroup = new THREE.Group();
       glGroup.position.set(R + 0.028, H * 0.60, 0);
       bodyGroup.add(glGroup);
-      let googlyPupils = [], hypnoDiscs = [], laserBeams = [], angryBrows = [], pulseHearts = [];
+
+      const animGl = {
+        type: skin.glasses,
+        group: glGroup,
+        googlyPupils: [],
+        hypnoDiscs: [],
+        laserBeams: [],
+        angryBrows: [],
+        pulseHearts: [],
+        spinStars: [],
+        cyclopsEye: null,
+        winkLid: null,
+        fireFlames: [],
+        cyberDot: null,
+        alienEyes: []
+      };
 
       const g = skin.glasses;
-      if (g !== 'none' && g !== 'cyber') {
+      if (g !== 'none' && g !== 'cyber' && g !== 'cyclops') {
         const templeMat = new THREE.MeshStandardMaterial({ color: 0x18181b, metalness: 0.6 });
         for (const sz of [-0.14, 0.14]) {
           const arm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.012, 0.012), templeMat);
@@ -971,21 +1031,21 @@
         for (const sz of [-0.065, 0.065]) {
           const eye = new THREE.Mesh(new THREE.SphereGeometry(0.054, 12, 12), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 })); eye.position.set(0, 0, sz); glGroup.add(eye);
           const pup = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 8), new THREE.MeshStandardMaterial({ color: 0x050505 })); pup.position.set(0.040, 0, sz); glGroup.add(pup);
-          googlyPupils.push({ mesh: pup, baseZ: sz });
+          animGl.googlyPupils.push({ mesh: pup, baseZ: sz });
         }
       } else if (g === 'hypno') {
         const hMat = new THREE.MeshBasicMaterial({ map: HYPNO_TEX });
         for (const sz of [-0.065, 0.065]) {
           const rim = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.008, 6, 16), new THREE.MeshStandardMaterial({ color: 0x18181b })); rim.rotation.y = Math.PI / 2; rim.position.set(0, 0, sz); glGroup.add(rim);
           const disc = new THREE.Mesh(new THREE.CircleGeometry(0.050, 16), hMat); disc.rotation.y = Math.PI / 2; disc.position.set(0.005, 0, sz); glGroup.add(disc);
-          hypnoDiscs.push({ mesh: disc, dir: sz > 0 ? 1 : -1 });
+          animGl.hypnoDiscs.push({ mesh: disc, dir: sz > 0 ? 1 : -1 });
         }
       } else if (g === 'laser') {
         for (const sz of [-0.065, 0.065]) {
           const eye = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 10), new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 2.0 })); eye.position.set(0, 0, sz); glGroup.add(eye);
           const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.025, 0.55, 8), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.72 }));
           beam.rotation.z = -Math.PI / 2; beam.position.set(0.28, 0, sz); glGroup.add(beam);
-          laserBeams.push(beam);
+          animGl.laserBeams.push(beam);
         }
       } else if (g === 'angry') {
         for (const sz of [-0.065, 0.065]) {
@@ -993,12 +1053,46 @@
           const pup = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0x991b1b })); pup.position.set(0.032, 0, sz); glGroup.add(pup);
           const brow = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.022, 0.095), new THREE.MeshStandardMaterial({ color: 0x111111 }));
           brow.position.set(0.02, 0.055, sz); brow.rotation.x = sz > 0 ? -0.35 : 0.35; glGroup.add(brow);
-          angryBrows.push({ mesh: brow, side: sz > 0 ? -1 : 1 });
+          animGl.angryBrows.push({ mesh: brow, side: sz > 0 ? -1 : 1 });
+        }
+      } else if (g === 'alien') {
+        const grn = new THREE.MeshStandardMaterial({ color: 0x4ade80, emissive: 0x16a34a, emissiveIntensity: 1.2, roughness: 0.15 });
+        for (const sz of [-0.065, 0.065]) {
+          const e = new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 12), grn);
+          e.scale.set(0.6, 1.35, 0.85); e.rotation.x = sz > 0 ? 0.35 : -0.35; e.position.set(0, 0.005, sz);
+          glGroup.add(e); animGl.alienEyes.push(e);
+        }
+      } else if (g === 'cyclops') {
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.012, 8, 20), new THREE.MeshStandardMaterial({ color: 0x3f3f46, metalness: 0.85 }));
+        rim.rotation.y = Math.PI / 2; glGroup.add(rim);
+        const w = new THREE.Mesh(new THREE.SphereGeometry(0.06, 14, 14), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+        glGroup.add(w);
+        animGl.cyclopsEye = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 10), new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 1.4 }));
+        animGl.cyclopsEye.position.set(0.042, 0, 0); glGroup.add(animGl.cyclopsEye);
+      } else if (g === 'wink') {
+        for (const sz of [-0.065, 0.065]) {
+          const e = new THREE.Mesh(new THREE.SphereGeometry(0.046, 12, 12), new THREE.MeshStandardMaterial({ color: 0xffffff })); e.position.set(0, 0, sz); glGroup.add(e);
+          const p = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), new THREE.MeshStandardMaterial({ color: 0x111111 })); p.position.set(0.034, 0, sz); glGroup.add(p);
+          if (sz > 0) {
+            const lid = new THREE.Mesh(new THREE.SphereGeometry(0.049, 10, 10), new THREE.MeshStandardMaterial({ color: 0x18181b }));
+            lid.position.set(0.005, 0, sz); glGroup.add(lid); animGl.winkLid = lid;
+          }
+        }
+      } else if (g === 'fireeyes') {
+        const fcols = [0xef4444, 0xf97316, 0xfacc15];
+        for (const sz of [-0.065, 0.065]) {
+          for (let k = 0; k < 2; k++) {
+            const fm = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.09, 8), new THREE.MeshBasicMaterial({ color: fcols[(k + (sz > 0 ? 1 : 0)) % 3] }));
+            fm.position.set(0.01, 0.01, sz + (k === 0 ? -0.015 : 0.015));
+            glGroup.add(fm); animGl.fireFlames.push({ mesh: fm, idx: k + (sz > 0 ? 2 : 0) });
+          }
         }
       } else if (g === 'cyber') {
         const visorGeo = new THREE.CylinderGeometry(R + 0.022, R + 0.022, 0.068, 24, 1, true, -Math.PI * 0.32, Math.PI * 0.64);
         const visorMat = new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x0891b2, emissiveIntensity: 1.4, transparent: true, opacity: 0.9, side: THREE.DoubleSide });
         const vis = new THREE.Mesh(visorGeo, visorMat); vis.position.set(-(R + 0.028), 0, 0); vis.rotation.y = Math.PI / 2; glGroup.add(vis);
+        animGl.cyberDot = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+        glGroup.add(animGl.cyberDot);
       } else if (g === 'boss') {
         const blk = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.25 });
         const rim = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.05, 0.24), blk); rim.position.set(0, 0.015, 0); glGroup.add(rim);
@@ -1010,10 +1104,8 @@
         const white = new THREE.MeshStandardMaterial({ color: 0xfafafa, roughness: 0.2 });
         const lens = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.7 });
         for (const sz of [-0.068, 0.068]) {
-          const fr = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.014, 8, 16), white);
-          fr.rotation.y = Math.PI / 2; fr.scale.set(1.2, 0.85, 1); fr.position.set(0, 0, sz); glGroup.add(fr);
-          const l = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.008, 14), lens);
-          l.rotation.z = Math.PI / 2; l.scale.set(0.85, 1, 1.15); l.position.set(0, 0, sz); glGroup.add(l);
+          const fr = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.014, 8, 16), white); fr.rotation.y = Math.PI / 2; fr.scale.set(1.2, 0.85, 1); fr.position.set(0, 0, sz); glGroup.add(fr);
+          const l = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.008, 14), lens); l.rotation.z = Math.PI / 2; l.scale.set(0.85, 1, 1.15); l.position.set(0, 0, sz); glGroup.add(l);
         }
       } else if (g === 'topgun') {
         const gold = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.9, roughness: 0.2 });
@@ -1030,19 +1122,18 @@
           const f = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.072, 0.092), blk); f.position.set(0, 0, sz); glGroup.add(f);
           const l = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.052, 0.072), glass); l.position.set(0, 0, sz); glGroup.add(l);
         }
-        const tape = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.026, 0.048), new THREE.MeshStandardMaterial({ color: 0xfafafa }));
-        tape.position.set(0.002, 0.01, 0); glGroup.add(tape);
+        const tape = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.026, 0.048), new THREE.MeshStandardMaterial({ color: 0xfafafa })); tape.position.set(0.002, 0.01, 0); glGroup.add(tape);
       } else if (g === 'heart') {
         const pink = new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0x9f1239, emissiveIntensity: 0.6, roughness: 0.25 });
         for (const sz of [-0.065, 0.065]) {
           const hMesh = new THREE.Mesh(HEART_GEO, pink); hMesh.rotation.y = Math.PI / 2; hMesh.scale.set(1.35, 1.35, 1.35);
-          hMesh.position.set(0, 0, sz); glGroup.add(hMesh); pulseHearts.push(hMesh);
+          hMesh.position.set(0, 0, sz); glGroup.add(hMesh); animGl.pulseHearts.push(hMesh);
         }
       } else if (g === 'star') {
         const gold = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.2 });
         for (const sz of [-0.068, 0.068]) {
           const sMesh = new THREE.Mesh(STAR_GEO, gold); sMesh.rotation.y = Math.PI / 2; sMesh.scale.set(1.3, 1.3, 1.3);
-          sMesh.position.set(0, 0, sz); glGroup.add(sMesh);
+          sMesh.position.set(0, 0, sz); glGroup.add(sMesh); animGl.spinStars.push({ mesh: sMesh, dir: sz > 0 ? 1 : -1 });
         }
       } else if (g === 'monocle') {
         const gold = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.2 });
@@ -1056,26 +1147,64 @@
       const turboRing = new THREE.Mesh(new THREE.TorusGeometry(R + 0.08, 0.022, 8, 24), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 }));
       turboRing.rotation.x = Math.PI / 2; turboRing.position.y = 0.06; turboRing.visible = false; root.add(turboRing);
 
+      const shockRing = new THREE.Mesh(new THREE.TorusGeometry(R + 0.11, 0.026, 8, 20), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.95 }));
+      shockRing.rotation.x = Math.PI / 2; shockRing.position.y = 0.09; shockRing.visible = false; root.add(shockRing);
+
       if (nameText) root.add(makeLabelSprite(nameText));
 
-      root.userData = {
-        bodyGroup, brushes, propellerMesh, sirenPivot, bunnyEars, ufoOrb,
-        googlyPupils, hypnoDiscs, laserBeams, angryBrows, pulseHearts, turboRing, ledMat
-      };
+      root.userData = { bodyGroup, brushes, animHat, animGl, turboRing, shockRing, ledMat, baseH: H };
       return root;
     }
 
     function animateVortexDetails(ud, nowMs) {
-      if (ud.propellerMesh) ud.propellerMesh.rotation.y = nowMs * 0.03;
-      if (ud.sirenPivot) ud.sirenPivot.rotation.y = nowMs * 0.018;
-      if (ud.ufoOrb) ud.ufoOrb.position.y = 0.16 + Math.sin(nowMs * 0.008) * 0.02;
-      ud.bunnyEars.forEach(be => { be.earG.rotation.z = Math.sin(nowMs * 0.008 + be.side * 10) * 0.16; });
+      const t = nowMs * 0.001;
       ud.brushes.forEach((b, idx) => { b.rotation.y = nowMs * 0.02 * (idx === 0 ? -1 : 1); });
-      ud.googlyPupils.forEach(gp => { gp.mesh.position.z = gp.baseZ + Math.sin(nowMs * 0.014 + gp.baseZ * 10) * 0.014; });
-      ud.hypnoDiscs.forEach(hd => { hd.mesh.rotation.x = nowMs * 0.012 * hd.dir; });
-      ud.laserBeams.forEach(lb => { lb.material.opacity = 0.45 + Math.abs(Math.sin(nowMs * 0.02)) * 0.45; });
-      ud.angryBrows.forEach(ab => { ab.mesh.position.y = 0.055 + Math.sin(nowMs * 0.02) * 0.006; });
-      ud.pulseHearts.forEach(ph => { const s = 1.25 + Math.sin(nowMs * 0.01) * 0.18; ph.scale.set(s, s, s); });
+
+      // Animacija SVAKE kape
+      const ah = ud.animHat;
+      if (ah.propellerMesh) ah.propellerMesh.rotation.y = nowMs * 0.032;
+      if (ah.sirenPivot) ah.sirenPivot.rotation.y = nowMs * 0.022;
+      if (ah.ufoOrb) ah.ufoOrb.position.y = 0.16 + Math.sin(t * 6) * 0.025;
+      ah.bunnyEars.forEach(be => { be.earG.rotation.z = Math.sin(t * 7 + be.side * 10) * 0.18; });
+      ah.duckWings.forEach(dw => { dw.wg.rotation.x = dw.side * (0.2 + Math.sin(t * 14) * 0.35); });
+      ah.flames.forEach(fl => { fl.mesh.scale.y = 0.8 + Math.abs(Math.sin(t * 14 + fl.idx)) * 0.55; });
+      ah.mohawkSpikes.forEach(ms => { ms.mesh.position.y = 0.075 + Math.sin(t * 9 - ms.idx * 0.9) * 0.022; });
+      if (ah.chefTop) { ah.chefTop.rotation.z = Math.sin(t * 6) * 0.12; ah.chefTop.rotation.x = Math.cos(t * 5) * 0.1; }
+      ah.haloWings.forEach(hw => { hw.wg.rotation.x = hw.side * (0.3 + Math.sin(t * 9) * 0.25); });
+
+      if (ah.type === 'crown') { ah.group.rotation.z = Math.sin(t * 4) * 0.08; ah.group.position.y = ud.baseH + 0.005 + Math.abs(Math.sin(t * 4)) * 0.018; }
+      else if (ah.type === 'cap') { ah.group.rotation.z = Math.sin(t * 6) * 0.1; }
+      else if (ah.type === 'tophat') { ah.group.rotation.z = -0.05 + Math.sin(t * 3.5) * 0.12; }
+      else if (ah.type === 'headphones') { const s = 1 + Math.abs(Math.sin(t * 10)) * 0.07; ah.group.scale.set(s, s, s); }
+      else if (ah.type === 'viking') { ah.group.rotation.x = Math.sin(t * 6) * 0.12; }
+      else if (ah.type === 'wizard') { ah.group.rotation.x = Math.sin(t * 4) * 0.12; ah.group.rotation.z = Math.cos(t * 3) * 0.08; }
+      else if (ah.type === 'beanie') { ah.group.position.y = ud.baseH + 0.005 + Math.abs(Math.sin(t * 7)) * 0.022; }
+      else if (ah.type === 'duck') { ah.group.position.y = ud.baseH + 0.005 + Math.abs(Math.sin(t * 6)) * 0.025; }
+
+      // Animacija SVAKE vrste naocara i ociju
+      const ag = ud.animGl;
+      ag.googlyPupils.forEach(gp => {
+        gp.mesh.position.z = gp.baseZ + Math.sin(t * 12 + gp.baseZ * 10) * 0.016;
+        gp.mesh.position.y = Math.cos(t * 9) * 0.012;
+      });
+      ag.hypnoDiscs.forEach(hd => { hd.mesh.rotation.x = nowMs * 0.012 * hd.dir; });
+      ag.laserBeams.forEach(lb => { lb.material.opacity = 0.4 + Math.abs(Math.sin(t * 14)) * 0.55; });
+      ag.angryBrows.forEach(ab => { ab.mesh.position.y = 0.055 + Math.sin(t * 16) * 0.008; });
+      ag.alienEyes.forEach(ae => { const s = 0.92 + Math.sin(t * 6) * 0.14; ae.scale.set(0.6 * s, 1.35 * s, 0.85 * s); });
+      if (ag.cyclopsEye) ag.cyclopsEye.position.z = Math.sin(t * 5) * 0.024;
+      if (ag.winkLid) ag.winkLid.scale.y = (Math.sin(t * 4.5) > 0.65) ? 1.05 : 0.05;
+      ag.fireFlames.forEach(ff => { ff.mesh.scale.y = 0.75 + Math.abs(Math.sin(t * 16 + ff.idx)) * 0.65; });
+      if (ag.cyberDot) {
+        const ang = Math.sin(t * 5) * 0.9;
+        ag.cyberDot.position.set(-0.268 + Math.cos(ang) * 0.265, 0, Math.sin(ang) * 0.265);
+      }
+      ag.pulseHearts.forEach(ph => { const s = 1.25 + Math.sin(t * 8) * 0.22; ph.scale.set(s, s, s); });
+      ag.spinStars.forEach(ss => { ss.mesh.rotation.x = t * 4 * ss.dir; });
+
+      if (['boss', 'clout', 'topgun', 'nerd', 'monocle'].includes(ag.type)) {
+        ag.group.position.y = ud.baseH * 0.60 + Math.sin(t * 7) * 0.014;
+        ag.group.rotation.x = Math.sin(t * 4.5) * 0.07;
+      }
     }
 
     function buildCustomizer() {
@@ -1149,14 +1278,15 @@
       rebuildPreviewModel();
     };
 
+    // ================= STANJE IGRE =================
     let mapCfg = null, myId = null, myNid = null, isHost = false, camMode = 0;
-    let latestState = { st: 0, t: 100, p: [], b: [] };
+    let latestState = { st: 0, t: 100, p: [], b: [], z: [] };
     const playerMetas = new Map();
     const itemsMap = new Map();
     let scene, camera, renderer, roomBuilt = false, teacherMesh = null;
-    const fadeZones = [], playerMeshes = new Map(), smoothPos = new Map(), itemPool = [], ballPool = [];
+    const fadeZones = [], playerMeshes = new Map(), smoothPos = new Map(), itemPool = [], ballPool = [], zapLines = [];
     const camTarget = { x: 0, z: 0, initialized: false };
-    let lastKnownScore = null, lastSlowState = 0, lastTurboState = 0, lastHitState = 0;
+    let lastKnownScore = null, lastSlowState = 0, lastTurboState = 0, lastHitState = 0, lastShockState = 0;
     let lastTimerTxt = '', lastLbHtml = '', alertTimer = null, lastMetaReq = 0;
 
     const celebrateGroup = new THREE.Group();
@@ -1167,16 +1297,18 @@
     function to3DX(x) { return (x - mapCfg.w / 2) * 0.01; }
     function to3DZ(y) { return (y - mapCfg.h / 2) * 0.01; }
 
-    function showToast(msg, flashRed = false) {
+    function showToast(msg, flashType = '') {
       const el = document.getElementById('alertToast');
       el.textContent = msg; el.style.display = 'block';
-      if (flashRed) {
-        const fl = document.getElementById('hitFlash');
-        fl.style.display = 'block';
+      if (flashType === 'red') {
+        const fl = document.getElementById('hitFlash'); fl.style.display = 'block';
         setTimeout(() => { fl.style.display = 'none'; }, 360);
+      } else if (flashType === 'yellow') {
+        const fl = document.getElementById('shockFlash'); fl.style.display = 'block';
+        setTimeout(() => { fl.style.display = 'none'; }, 420);
       }
       clearTimeout(alertTimer);
-      alertTimer = setTimeout(() => { el.style.display = 'none'; }, 1600);
+      alertTimer = setTimeout(() => { el.style.display = 'none'; }, 1700);
     }
 
     function loadMetas(list) {
@@ -1479,6 +1611,17 @@
         const bm = new THREE.Mesh(bGeo, bMat);
         bm.castShadow = true; bm.visible = false; scene.add(bm); ballPool.push(bm);
       }
+
+      // Pool 3D munja struje!
+      for (let i = 0; i < 8; i++) {
+        const geo = new THREE.BufferGeometry();
+        const pos = new Float32Array(9 * 3);
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: i % 2 === 0 ? 0xfef08a : 0x38bdf8 }));
+        line.visible = false;
+        scene.add(line);
+        zapLines.push(line);
+      }
     }
 
     function checkOrientation() {
@@ -1545,6 +1688,7 @@
       enterGameScreen();
       document.getElementById('joystickZone').style.display = 'none';
       document.getElementById('turboBtn').style.display = 'none';
+      document.getElementById('zapBtn').style.display = 'none';
       document.getElementById('btnCamToggle').style.display = 'none';
       document.getElementById('btnFullscreen').style.display = 'none';
       document.getElementById('hostControls').style.display = 'flex';
@@ -1562,6 +1706,7 @@
       if (!isHost) {
         document.getElementById('joystickZone').style.display = show ? 'flex' : 'none';
         document.getElementById('turboBtn').style.display = show ? 'flex' : 'none';
+        document.getElementById('zapBtn').style.display = show ? 'flex' : 'none';
       }
     }
 
@@ -1582,9 +1727,18 @@
       if (mesh && scene) { scene.remove(mesh); playerMeshes.delete(nid); smoothPos.delete(nid); }
     });
 
+    socket.on('zapFeedback', (res) => {
+      sfxZap();
+      if (res.hit) {
+        showToast(`⚡ SPRŽIO SI ${res.name}! (-${res.lost}p)`, 'yellow');
+      } else {
+        showToast('⚡ Pucao u prazno — nema nikoga ispred!', false);
+      }
+    });
+
     socket.on('roundStarted', (data) => {
       celebrationActive = false; celebrateGroup.visible = false;
-      lastKnownScore = 0; lastHitState = 0;
+      lastKnownScore = 0; lastHitState = 0; lastShockState = 0;
       if (data?.items) syncAllItems(data.items);
       document.getElementById('celebrateUI').style.display = 'none';
       setGameplayUI(true); camTarget.initialized = false;
@@ -1592,7 +1746,7 @@
 
     socket.on('roundReset', (data) => {
       celebrationActive = false; celebrateGroup.visible = false;
-      lastKnownScore = 0; lastHitState = 0;
+      lastKnownScore = 0; lastHitState = 0; lastShockState = 0;
       if (data?.items) syncAllItems(data.items);
       document.getElementById('celebrateUI').style.display = 'none';
       setGameplayUI(true);
@@ -1664,22 +1818,27 @@
 
       const me = st.p.find(p => p[0] === myNid);
       if (me) {
-        const score = me[4], tc = me[5], flags = me[6];
+        const score = me[4], tc = me[5], flags = me[6], zp = me[7] || 0;
         const isTurbo = (flags & 1) !== 0;
         const isSlow = (flags & 2) !== 0;
         const isHit = (flags & 4) !== 0;
+        const isShock = (flags & 8) !== 0;
 
-        if (isHit && !lastHitState) {
+        if (isShock && !lastShockState) {
+          sfxZap();
+          showToast('⚡ UDARILA TE STRUJA! -50% POENA!', 'yellow');
+        } else if (isHit && !lastHitState) {
           sfxHitBall();
-          showToast('🏀 POGODIO TE RAZREDNI! -50 POENA!', true);
+          showToast('🏀 POGODIO TE RAZREDNI! -50 POENA!', 'red');
         } else if (lastKnownScore !== null && score > lastKnownScore) {
           sfxPickup(score - lastKnownScore >= 3);
         }
+        lastShockState = isShock ? 1 : 0;
         lastHitState = isHit ? 1 : 0;
         lastKnownScore = score;
         document.getElementById('hudScore').textContent = `Poeni: ${score}`;
 
-        if (isSlow && !lastSlowState) { sfxSlow(); showToast('Zapleo se u kabl/čarapu!', false); }
+        if (isSlow && !lastSlowState) { sfxSlow(); showToast('Zapleo se u kabl/čarapu!', ''); }
         lastSlowState = isSlow ? 1 : 0;
 
         if (isTurbo && !lastTurboState) sfxTurbo();
@@ -1690,6 +1849,14 @@
         if (isTurbo) { tb.classList.add('ready'); pct.textContent = 'AKTIVNO!'; }
         else if (tc >= 100) { tb.classList.add('ready'); pct.textContent = 'KLIKNI!'; }
         else { tb.classList.remove('ready'); pct.textContent = `${tc}%`; }
+
+        const zb = document.getElementById('zapBtn');
+        const zpct = document.getElementById('zapPct');
+        if (zp >= 100 && st.st === 1) {
+          zb.classList.add('ready'); zpct.textContent = 'PUCAJ!';
+        } else {
+          zb.classList.remove('ready'); zpct.textContent = `${zp}/100`;
+        }
       }
     });
 
@@ -1746,10 +1913,13 @@
     window.addEventListener('keydown', (e) => {
       if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyA','KeyD','KeyW','KeyS'].includes(e.code)) { keys.add(e.code); updateKeys(); }
       if (e.code === 'Space') socket.emit('activateTurbo');
+      if (e.code === 'KeyE' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') socket.emit('activateZap');
     });
     window.addEventListener('keyup', (e) => { if (keys.has(e.code)) { keys.delete(e.code); updateKeys(); } });
     document.getElementById('turboBtn').addEventListener('touchstart', (e) => { e.preventDefault(); socket.emit('activateTurbo'); }, { passive: false });
     document.getElementById('turboBtn').addEventListener('click', () => socket.emit('activateTurbo'));
+    document.getElementById('zapBtn').addEventListener('touchstart', (e) => { e.preventDefault(); socket.emit('activateZap'); }, { passive: false });
+    document.getElementById('zapBtn').addEventListener('click', () => socket.emit('activateZap'));
 
     function lerpAngle(a, b, t) {
       let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -1825,6 +1995,28 @@
         bm.rotation.x += 10 * dt; bm.rotation.z += 8 * dt;
       }
 
+      // Munje struje!
+      const zaps = latestState.z || [];
+      for (let i = 0; i < zapLines.length; i++) {
+        const line = zapLines[i];
+        if (i >= zaps.length) { line.visible = false; continue; }
+        const z = zaps[i];
+        line.visible = true;
+        const x1 = to3DX(z[0]), z1 = to3DZ(z[1]);
+        const x2 = to3DX(z[2]), z2 = to3DZ(z[3]);
+        const arr = line.geometry.attributes.position.array;
+        for (let k = 0; k < 9; k++) {
+          const f = k / 8;
+          const jx = (k === 0 || k === 8) ? 0 : (Math.random() - 0.5) * 0.32;
+          const jy = (k === 0 || k === 8) ? 0.14 : 0.14 + Math.random() * 0.25;
+          const jz = (k === 0 || k === 8) ? 0 : (Math.random() - 0.5) * 0.32;
+          arr[k * 3] = x1 + (x2 - x1) * f + jx;
+          arr[k * 3 + 1] = jy;
+          arr[k * 3 + 2] = z1 + (z2 - z1) * f + jz;
+        }
+        line.geometry.attributes.position.needsUpdate = true;
+      }
+
       const pLerp = 1 - Math.exp(-15 * dt);
       const aliveNids = new Set();
 
@@ -1846,14 +2038,19 @@
         sp.y += (py - sp.y) * pLerp;
         sp.rot = lerpAngle(sp.rot, -ang, pLerp);
 
-        mesh.position.set(to3DX(sp.x), 0, to3DZ(sp.y));
+        const isTurbo = (flags & 1) !== 0, isSlow = (flags & 2) !== 0, isShock = (flags & 8) !== 0;
+        const jx = isShock ? (Math.random() - 0.5) * 0.08 : 0;
+        const jz = isShock ? (Math.random() - 0.5) * 0.08 : 0;
+
+        mesh.position.set(to3DX(sp.x) + jx, 0, to3DZ(sp.y) + jz);
         const ud = mesh.userData;
         ud.bodyGroup.rotation.y = sp.rot;
-        const isTurbo = (flags & 1) !== 0, isSlow = (flags & 2) !== 0;
         ud.turboRing.visible = isTurbo;
         ud.turboRing.rotation.z = nowMs * 0.01;
-        ud.ledMat.color.setHex(isTurbo ? 0x38bdf8 : (isSlow ? 0xef4444 : 0x60a5fa));
-        ud.ledMat.emissive.setHex(isTurbo ? 0x38bdf8 : (isSlow ? 0xef4444 : 0x3b82f6));
+        ud.shockRing.visible = isShock;
+        ud.shockRing.rotation.z = -nowMs * 0.025;
+        ud.ledMat.color.setHex(isShock ? 0xfacc15 : (isTurbo ? 0x38bdf8 : (isSlow ? 0xef4444 : 0x60a5fa)));
+        ud.ledMat.emissive.setHex(isShock ? 0xfacc15 : (isTurbo ? 0x38bdf8 : (isSlow ? 0xef4444 : 0x3b82f6)));
         animateVortexDetails(ud, nowMs);
       }
       for (const [nid, mesh] of playerMeshes.entries()) {
