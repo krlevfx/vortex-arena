@@ -12,6 +12,7 @@ const io = new Server(server, {
 
 app.use(express.static(path.join(__dirname, 'public')));
 
+// ================= KONFIGURACIJA VELIKE SOBE (3400 x 2400) =================
 const HOST_PIN = '2026';
 const ROUND_SECONDS = 100;
 const MAX_PLAYERS = 50;
@@ -22,6 +23,7 @@ const PLAYER_R = 24;
 const BASE_SPEED = 365;
 const TURBO_SPEED = 580;
 const SLOW_SPEED = 185;
+const SHOCK_SPEED = 115;
 const MAX_ITEMS = 240;
 
 const ITEM_TYPE_IDX = { dust: 0, paper: 1, crumbs: 2, gold: 3, turbo: 4 };
@@ -94,6 +96,7 @@ let roundEndTime = 0;
 let players = new Map();
 let items = [];
 let balls = [];
+let zaps = [];
 let lastBallThrow = 0;
 let nextItemId = 1;
 let nextNid = 1;
@@ -269,11 +272,13 @@ io.on('connection', (socket) => {
       iy: 0,
       score: 0,
       turboCharge: 45,
+      zapProgress: 0,
       turboUntil: 0,
       slowUntil: 0,
       slowCooldown: 0,
       hitUntil: 0,
       hitCooldown: 0,
+      shockUntil: 0,
       skin: sanitizeSkin(payload?.skin)
     };
     players.set(socket.id, p);
@@ -312,6 +317,51 @@ io.on('connection', (socket) => {
     }
   });
 
+  // STRUJA NA 100 SKUPLJENIH POENA (-50% osobi ispred tebe!)
+  socket.on('activateZap', () => {
+    const p = players.get(socket.id);
+    if (!p || gameState !== 'playing') return;
+    const now = Date.now();
+    if (p.zapProgress < 100) return;
+
+    p.zapProgress = 0;
+    const dirX = Math.cos(p.angle);
+    const dirY = Math.sin(p.angle);
+    const maxRange = 360;
+
+    let bestTarget = null;
+    let bestDist = Infinity;
+
+    for (const other of players.values()) {
+      if (other.id === p.id) continue;
+      const dx = other.x - p.x;
+      const dy = other.y - p.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxRange || dist === 0) continue;
+      const dot = (dx / dist) * dirX + (dy / dist) * dirY;
+      // Svoj siroki luk ispred robota (ili ako je bas blizu)
+      if ((dot > 0.35 || dist < 110) && dist < bestDist) {
+        bestDist = dist;
+        bestTarget = other;
+      }
+    }
+
+    if (bestTarget) {
+      const lost = Math.floor(bestTarget.score * 0.5);
+      bestTarget.score = Math.max(0, bestTarget.score - lost);
+      bestTarget.shockUntil = now + 1100;
+      zaps.push({ x1: p.x, y1: p.y, x2: bestTarget.x, y2: bestTarget.y, until: now + 380 });
+      socket.emit('zapFeedback', { hit: true, name: bestTarget.name, lost });
+    } else {
+      zaps.push({
+        x1: p.x, y1: p.y,
+        x2: p.x + dirX * 260, y2: p.y + dirY * 260,
+        until: now + 320
+      });
+      socket.emit('zapFeedback', { hit: false });
+    }
+  });
+
   socket.on('hostStart', () => {
     if (!socket.data.isHost) return;
     gameState = 'playing';
@@ -319,6 +369,7 @@ io.on('connection', (socket) => {
     roundEndTime = Date.now() + ROUND_SECONDS * 1000;
     items = [];
     balls = [];
+    zaps = [];
     lastBallThrow = Date.now();
     pendingAddedItems = [];
     pendingRemovedIds = [];
@@ -327,8 +378,9 @@ io.on('connection', (socket) => {
     for (const p of players.values()) {
       const pos = getSafeSpawn();
       p.x = pos.x; p.y = pos.y;
-      p.score = 0; p.turboCharge = 40; p.turboUntil = 0; p.slowUntil = 0; p.slowCooldown = 0;
-      p.hitUntil = 0; p.hitCooldown = 0;
+      p.score = 0; p.turboCharge = 40; p.zapProgress = 0;
+      p.turboUntil = 0; p.slowUntil = 0; p.slowCooldown = 0;
+      p.hitUntil = 0; p.hitCooldown = 0; p.shockUntil = 0;
     }
     io.emit('roundStarted', { timeLeft: ROUND_SECONDS, items: items.map(packItem) });
   });
@@ -339,12 +391,14 @@ io.on('connection', (socket) => {
     timeLeft = ROUND_SECONDS;
     items = [];
     balls = [];
+    zaps = [];
     pendingAddedItems = [];
     pendingRemovedIds = [];
     refillItems(false);
     for (const p of players.values()) {
-      p.score = 0; p.turboCharge = 45; p.turboUntil = 0; p.slowUntil = 0; p.slowCooldown = 0;
-      p.hitUntil = 0; p.hitCooldown = 0;
+      p.score = 0; p.turboCharge = 45; p.zapProgress = 0;
+      p.turboUntil = 0; p.slowUntil = 0; p.slowCooldown = 0;
+      p.hitUntil = 0; p.hitCooldown = 0; p.shockUntil = 0;
     }
     io.emit('roundReset', { items: items.map(packItem) });
   });
@@ -367,16 +421,19 @@ setInterval(() => {
     if (timeLeft <= 0) {
       gameState = 'ended';
       balls = [];
+      zaps = [];
       io.emit('roundEnded', { leaderboard: getLeaderboard() });
     }
   }
 
+  zaps = zaps.filter((z) => now < z.until);
   const pArr = Array.from(players.values());
 
   for (const p of pArr) {
-    const isTurbo = now < p.turboUntil;
+    const isShocked = now < p.shockUntil;
+    const isTurbo = !isShocked && now < p.turboUntil;
     const isSlow = !isTurbo && now < p.slowUntil;
-    const speed = isTurbo ? TURBO_SPEED : (isSlow ? SLOW_SPEED : BASE_SPEED);
+    const speed = isShocked ? SHOCK_SPEED : (isTurbo ? TURBO_SPEED : (isSlow ? SLOW_SPEED : BASE_SPEED));
 
     if (Math.abs(p.ix) > 0.05 || Math.abs(p.iy) > 0.05) {
       p.x += p.ix * speed * DT;
@@ -454,7 +511,10 @@ setInterval(() => {
       const isTurbo = now < p.turboUntil;
       const pickupR = isTurbo ? PLAYER_R + 30 : PLAYER_R + 8;
       if (Math.hypot(p.x - it.x, p.y - it.y) < pickupR + it.r) {
-        if (gameState === 'playing') p.score += it.pts;
+        if (gameState === 'playing') {
+          p.score += it.pts;
+          p.zapProgress = Math.min(100, p.zapProgress + it.pts);
+        }
         if (it.type === 'turbo') {
           p.turboCharge = 100;
           p.turboUntil = now + 3400;
@@ -479,11 +539,18 @@ setInterval(() => {
       Math.round(p.angle * 100),
       p.score,
       Math.round(p.turboCharge),
-      (now < p.turboUntil ? 1 : 0) | (now < p.slowUntil ? 2 : 0) | (now < p.hitUntil ? 4 : 0)
+      (now < p.turboUntil ? 1 : 0) |
+      (now < p.slowUntil ? 2 : 0) |
+      (now < p.hitUntil ? 4 : 0) |
+      (now < p.shockUntil ? 8 : 0),
+      Math.round(p.zapProgress)
     ])
   };
   if (balls.length > 0) {
     payload.b = balls.map((b) => [Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy)]);
+  }
+  if (zaps.length > 0) {
+    payload.z = zaps.map((z) => [Math.round(z.x1), Math.round(z.y1), Math.round(z.x2), Math.round(z.y2)]);
   }
   if (pendingRemovedIds.length > 0) payload.rm = pendingRemovedIds;
   if (pendingAddedItems.length > 0) payload.add = pendingAddedItems;
