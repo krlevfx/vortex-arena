@@ -141,7 +141,7 @@
 
     #liveBoard {
       position: absolute; top: 44px; right: 10px;
-      width: 170px; background: rgba(12,12,12,0.75);
+      width: 175px; background: rgba(12,12,12,0.75);
       border: 1px solid rgba(255,255,255,0.15);
       backdrop-filter: blur(6px);
       border-radius: 10px; padding: 6px 8px;
@@ -219,9 +219,11 @@
       display: none; position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
       background: rgba(15, 15, 15, 0.92); border: 1px solid #404040;
       padding: 8px 14px; border-radius: 14px; gap: 10px; align-items: center; z-index: 25;
+      white-space: nowrap;
     }
-    .hbtn { padding: 10px 16px; border-radius: 10px; border: none; font-weight: 800; font-size: 13px; cursor: pointer; }
+    .hbtn { padding: 10px 14px; border-radius: 10px; border: none; font-weight: 800; font-size: 13px; cursor: pointer; }
     .hbtn-start { background: #22c55e; color: #000; }
+    .hbtn-cam { background: #38bdf8; color: #000; }
     .hbtn-reset { background: #3f3f46; color: #fff; }
 
     #rotateOverlay {
@@ -244,7 +246,7 @@
     }
     .cel-header h2 { margin: 0; font-size: 17px; font-weight: 900; letter-spacing: 1px; color: #facc15; }
     .cel-header p { margin: 2px 0 0; font-size: 11px; color: #e5e5e5; }
-    .cel-footer { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-bottom: 42px; }
+    .cel-footer { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-bottom: 48px; }
     .cel-podium-strip { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
     .cel-badge {
       background: rgba(15, 15, 15, 0.85); border: 1px solid #404040;
@@ -334,8 +336,9 @@
     <button id="turboBtn">TURBO<br><span id="turboPct">45%</span></button>
 
     <div id="hostControls">
-      <button class="hbtn hbtn-start" id="btnHostStart">▶ START RUNDE (100s)</button>
-      <button class="hbtn hbtn-reset" id="btnHostReset">↺ RESET U SOBU</button>
+      <button class="hbtn hbtn-start" id="btnHostStart">▶ START (100s)</button>
+      <button class="hbtn hbtn-cam" id="btnHostCam">🎥 Prati 1.</button>
+      <button class="hbtn hbtn-reset" id="btnHostReset">↺ RESET</button>
     </div>
 
     <div id="celebrateUI">
@@ -782,7 +785,6 @@
       return root;
     }
 
-    // ================= VORTEX MODEL (SVAKI SKIN JE MRDLJIV!) =================
     function buildVortex3D(skin, nameText) {
       const root = new THREE.Group();
       const bodyGroup = new THREE.Group();
@@ -838,23 +840,14 @@
         bodyGroup.add(bg); brushes.push(bg);
       }
 
-      // KAPE (sve imaju animirane delove!)
       const hatGroup = new THREE.Group();
       hatGroup.position.y = H + 0.005;
       bodyGroup.add(hatGroup);
 
       const animHat = {
-        type: skin.hat,
-        group: hatGroup,
-        propellerMesh: null,
-        sirenPivot: null,
-        bunnyEars: [],
-        ufoOrb: null,
-        mohawkSpikes: [],
-        flames: [],
-        duckWings: [],
-        chefTop: null,
-        haloWings: []
+        type: skin.hat, group: hatGroup, propellerMesh: null, sirenPivot: null,
+        bunnyEars: [], ufoOrb: null, mohawkSpikes: [], flames: [],
+        duckWings: [], chefTop: null, haloWings: []
       };
 
       const h = skin.hat;
@@ -997,25 +990,14 @@
         }
       }
 
-      // NAOCARE I OCI (ISPRED LICA, SVE SE MRDAJU!)
       const glGroup = new THREE.Group();
       glGroup.position.set(R + 0.028, H * 0.60, 0);
       bodyGroup.add(glGroup);
 
       const animGl = {
-        type: skin.glasses,
-        group: glGroup,
-        googlyPupils: [],
-        hypnoDiscs: [],
-        laserBeams: [],
-        angryBrows: [],
-        pulseHearts: [],
-        spinStars: [],
-        cyclopsEye: null,
-        winkLid: null,
-        fireFlames: [],
-        cyberDot: null,
-        alienEyes: []
+        type: skin.glasses, group: glGroup, googlyPupils: [], hypnoDiscs: [],
+        laserBeams: [], angryBrows: [], pulseHearts: [], spinStars: [],
+        cyclopsEye: null, winkLid: null, fireFlames: [], cyberDot: null, alienEyes: []
       };
 
       const g = skin.glasses;
@@ -1065,8 +1047,7 @@
       } else if (g === 'cyclops') {
         const rim = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.012, 8, 20), new THREE.MeshStandardMaterial({ color: 0x3f3f46, metalness: 0.85 }));
         rim.rotation.y = Math.PI / 2; glGroup.add(rim);
-        const w = new THREE.Mesh(new THREE.SphereGeometry(0.06, 14, 14), new THREE.MeshStandardMaterial({ color: 0xffffff }));
-        glGroup.add(w);
+        glGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.06, 14, 14), new THREE.MeshStandardMaterial({ color: 0xffffff })));
         animGl.cyclopsEye = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 10), new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 1.4 }));
         animGl.cyclopsEye.position.set(0.042, 0, 0); glGroup.add(animGl.cyclopsEye);
       } else if (g === 'wink') {
@@ -1104,8 +1085,10 @@
         const white = new THREE.MeshStandardMaterial({ color: 0xfafafa, roughness: 0.2 });
         const lens = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.7 });
         for (const sz of [-0.068, 0.068]) {
-          const fr = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.014, 8, 16), white); fr.rotation.y = Math.PI / 2; fr.scale.set(1.2, 0.85, 1); fr.position.set(0, 0, sz); glGroup.add(fr);
-          const l = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.008, 14), lens); l.rotation.z = Math.PI / 2; l.scale.set(0.85, 1, 1.15); l.position.set(0, 0, sz); glGroup.add(l);
+          const fr = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.014, 8, 16), white);
+          fr.rotation.y = Math.PI / 2; fr.scale.set(1.2, 0.85, 1); fr.position.set(0, 0, sz); glGroup.add(fr);
+          const l = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.008, 14), lens);
+          l.rotation.z = Math.PI / 2; l.scale.set(0.85, 1, 1.15); l.position.set(0, 0, sz); glGroup.add(l);
         }
       } else if (g === 'topgun') {
         const gold = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.9, roughness: 0.2 });
@@ -1160,7 +1143,6 @@
       const t = nowMs * 0.001;
       ud.brushes.forEach((b, idx) => { b.rotation.y = nowMs * 0.02 * (idx === 0 ? -1 : 1); });
 
-      // Animacija SVAKE kape
       const ah = ud.animHat;
       if (ah.propellerMesh) ah.propellerMesh.rotation.y = nowMs * 0.032;
       if (ah.sirenPivot) ah.sirenPivot.rotation.y = nowMs * 0.022;
@@ -1181,7 +1163,6 @@
       else if (ah.type === 'beanie') { ah.group.position.y = ud.baseH + 0.005 + Math.abs(Math.sin(t * 7)) * 0.022; }
       else if (ah.type === 'duck') { ah.group.position.y = ud.baseH + 0.005 + Math.abs(Math.sin(t * 6)) * 0.025; }
 
-      // Animacija SVAKE vrste naocara i ociju
       const ag = ud.animGl;
       ag.googlyPupils.forEach(gp => {
         gp.mesh.position.z = gp.baseZ + Math.sin(t * 12 + gp.baseZ * 10) * 0.016;
@@ -1280,6 +1261,8 @@
 
     // ================= STANJE IGRE =================
     let mapCfg = null, myId = null, myNid = null, isHost = false, camMode = 0;
+    let hostFollowLeader = true;
+    let followedLeaderNid = null, leaderSwitchLock = 0;
     let latestState = { st: 0, t: 100, p: [], b: [], z: [] };
     const playerMetas = new Map();
     const itemsMap = new Map();
@@ -1389,7 +1372,8 @@
       const container = document.getElementById('gameContainer');
       const w = container.clientWidth || window.innerWidth;
       const h = container.clientHeight || window.innerHeight;
-      renderer.setPixelRatio(isHost ? Math.min(window.devicePixelRatio || 1, 2) : Math.min(window.devicePixelRatio || 1, 1.5));
+      // 1.5x max i na projektoru za super brzinu!
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       camera.aspect = w / h;
       camera.fov = isHost ? 48 : 54;
       camera.updateProjectionMatrix();
@@ -1407,7 +1391,7 @@
       camera = new THREE.PerspectiveCamera(54, 1, 0.1, 80);
       renderer = new THREE.WebGLRenderer({ antialias: isHost, powerPreference: 'high-performance' });
       renderer.shadowMap.enabled = isHost;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.type = THREE.BasicShadowMap; // najbrze senke za skolski laptop!
       container.appendChild(renderer.domElement);
       updateRendererSize();
 
@@ -1415,7 +1399,7 @@
       const sun = new THREE.DirectionalLight(0xfffbeb, 1.25);
       sun.position.set(7, 18, 9);
       if (isHost) {
-        sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+        sun.castShadow = true; sun.shadow.mapSize.set(512, 512);
         sun.shadow.camera.left = -20; sun.shadow.camera.right = 20;
         sun.shadow.camera.top = 15; sun.shadow.camera.bottom = -15;
       }
@@ -1612,15 +1596,12 @@
         bm.castShadow = true; bm.visible = false; scene.add(bm); ballPool.push(bm);
       }
 
-      // Pool 3D munja struje!
       for (let i = 0; i < 8; i++) {
         const geo = new THREE.BufferGeometry();
         const pos = new Float32Array(9 * 3);
         geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
         const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: i % 2 === 0 ? 0xfef08a : 0x38bdf8 }));
-        line.visible = false;
-        scene.add(line);
-        zapLines.push(line);
+        line.visible = false; scene.add(line); zapLines.push(line);
       }
     }
 
@@ -1698,6 +1679,10 @@
     document.getElementById('btnHostStart').onclick = () => socket.emit('hostStart');
     document.getElementById('btnHostReset').onclick = () => socket.emit('hostReset');
     document.getElementById('btnCamToggle').onclick = () => { camMode = (camMode + 1) % 2; };
+    document.getElementById('btnHostCam').onclick = () => {
+      hostFollowLeader = !hostFollowLeader;
+      document.getElementById('btnHostCam').textContent = hostFollowLeader ? '🎥 Prati 1.' : '🎥 Cela soba';
+    };
 
     function setGameplayUI(show) {
       const disp = show ? '' : 'none';
@@ -1723,30 +1708,30 @@
     socket.on('playerMeta', (m) => playerMetas.set(m[0], { nid: m[0], id: m[1], name: m[2], skin: m[3] }));
     socket.on('playerLeft', (nid) => {
       playerMetas.delete(nid);
+      if (followedLeaderNid === nid) followedLeaderNid = null;
       const mesh = playerMeshes.get(nid);
       if (mesh && scene) { scene.remove(mesh); playerMeshes.delete(nid); smoothPos.delete(nid); }
     });
 
     socket.on('zapFeedback', (res) => {
       sfxZap();
-      if (res.hit) {
-        showToast(`⚡ SPRŽIO SI ${res.name}! (-${res.lost}p)`, 'yellow');
-      } else {
-        showToast('⚡ Pucao u prazno — nema nikoga ispred!', false);
-      }
+      if (res.hit) showToast(`⚡ SPRŽIO SI ${res.name}! (-${res.lost}p)`, 'yellow');
+      else showToast('⚡ Pucao u prazno — nema nikoga ispred!', false);
     });
 
     socket.on('roundStarted', (data) => {
       celebrationActive = false; celebrateGroup.visible = false;
       lastKnownScore = 0; lastHitState = 0; lastShockState = 0;
+      followedLeaderNid = null; camTarget.initialized = false;
       if (data?.items) syncAllItems(data.items);
       document.getElementById('celebrateUI').style.display = 'none';
-      setGameplayUI(true); camTarget.initialized = false;
+      setGameplayUI(true);
     });
 
     socket.on('roundReset', (data) => {
       celebrationActive = false; celebrateGroup.visible = false;
       lastKnownScore = 0; lastHitState = 0; lastShockState = 0;
+      followedLeaderNid = null;
       if (data?.items) syncAllItems(data.items);
       document.getElementById('celebrateUI').style.display = 'none';
       setGameplayUI(true);
@@ -1790,14 +1775,6 @@
         document.getElementById('hudPlayers').textContent = `Igrači: ${st.p.length}`;
       }
 
-      const banner = document.getElementById('statusBanner');
-      if (st.st === 0 && !celebrationActive) {
-        banner.style.display = 'block';
-        banner.textContent = 'Zagrevanje — čekamo START na projektoru!';
-      } else {
-        banner.style.display = 'none';
-      }
-
       let missingMeta = false;
       for (const p of st.p) if (!playerMetas.has(p[0])) { missingMeta = true; break; }
       if (missingMeta && Date.now() - lastMetaReq > 1000) {
@@ -1814,6 +1791,36 @@
       if (lbHtml !== lastLbHtml) {
         lastLbHtml = lbHtml;
         document.getElementById('lbList').innerHTML = lbHtml;
+      }
+
+      // Pametno pracenje 1. na listi za Host kameru (bez skakanja na izjednacenju)
+      const now = Date.now();
+      if (sorted.length > 0) {
+        const topP = sorted[0];
+        const curFollowed = st.p.find(x => x[0] === followedLeaderNid);
+        if (!curFollowed || (topP[0] !== followedLeaderNid && (topP[4] >= curFollowed[4] + 2 || now > leaderSwitchLock))) {
+          followedLeaderNid = topP[0];
+          leaderSwitchLock = now + 1500;
+        }
+      } else {
+        followedLeaderNid = null;
+      }
+
+      const banner = document.getElementById('statusBanner');
+      if (st.st === 0 && !celebrationActive) {
+        banner.style.display = 'block';
+        banner.textContent = 'Zagrevanje — čekamo START na projektoru!';
+      } else if (isHost && st.st === 1 && hostFollowLeader && followedLeaderNid && !celebrationActive) {
+        const fMeta = playerMetas.get(followedLeaderNid);
+        const fState = st.p.find(x => x[0] === followedLeaderNid);
+        banner.style.display = 'block';
+        banner.textContent = `🎥 Prati 1. mesto: ${fMeta ? fMeta.name : ''} (${fState ? fState[4] : 0}p)`;
+      } else {
+        banner.style.display = 'none';
+      }
+
+      if (isHost) {
+        document.getElementById('hudScore').textContent = `Lider: ${sorted[0] ? sorted[0][4] : 0}p`;
       }
 
       const me = st.p.find(p => p[0] === myNid);
@@ -1995,7 +2002,6 @@
         bm.rotation.x += 10 * dt; bm.rotation.z += 8 * dt;
       }
 
-      // Munje struje!
       const zaps = latestState.z || [];
       for (let i = 0; i < zapLines.length; i++) {
         const line = zapLines[i];
@@ -2072,22 +2078,35 @@
       }
       for (let i = idx; i < itemPool.length; i++) itemPool[i].g.visible = false;
 
-      const mePos = smoothPos.get(myNid);
+      // Koju poziciju kamera trenutno gleda (za providnost kreveta/stolova ispod 1. mesta ili igraca)
+      const activeWatchNid = isHost ? (latestState.st === 1 && hostFollowLeader ? followedLeaderNid : null) : myNid;
+      const watchPos = activeWatchNid ? smoothPos.get(activeWatchNid) : null;
+
       for (const fz of fadeZones) {
         const r = fz.raw;
-        const meUnder = mePos && mePos.x >= r.x - 26 && mePos.x <= r.x + r.w + 26 &&
-                        mePos.y >= r.y - 26 && mePos.y <= r.y + r.h + 26;
-        const targetOp = meUnder ? 0.24 : (isHost ? fz.hostOp : 0.98);
+        const under = watchPos && watchPos.x >= r.x - 26 && watchPos.x <= r.x + r.w + 26 &&
+                      watchPos.y >= r.y - 26 && watchPos.y <= r.y + r.h + 26;
+        const targetOp = under ? 0.24 : (isHost ? fz.hostOp : 0.98);
         fz.mats.forEach(m => { m.opacity += (targetOp - m.opacity) * 0.2; });
       }
 
       if (isHost) {
-        const aspect = window.innerWidth / window.innerHeight;
-        const distScale = aspect < 1.5 ? 1.22 : 1.0;
-        camera.position.set(0, 21.5 * distScale, 19.5 * distScale);
-        camera.lookAt(0, 0, 0.8);
-      } else if (mePos) {
-        const mx = to3DX(mePos.x), mz = to3DZ(mePos.y);
+        if (latestState.st === 1 && hostFollowLeader && watchPos) {
+          const lx = to3DX(watchPos.x), lz = to3DZ(watchPos.y);
+          if (!camTarget.initialized) { camTarget.x = lx; camTarget.z = lz; camTarget.initialized = true; }
+          const cLerp = 1 - Math.exp(-5.5 * dt);
+          camTarget.x += (lx - camTarget.x) * cLerp;
+          camTarget.z += (lz - camTarget.z) * cLerp;
+          camera.position.set(camTarget.x, 7.6, camTarget.z + 6.8);
+          camera.lookAt(camTarget.x, 0.25, camTarget.z);
+        } else {
+          const aspect = window.innerWidth / window.innerHeight;
+          const distScale = aspect < 1.5 ? 1.22 : 1.0;
+          camera.position.set(0, 21.5 * distScale, 19.5 * distScale);
+          camera.lookAt(0, 0, 0.8);
+        }
+      } else if (watchPos) {
+        const mx = to3DX(watchPos.x), mz = to3DZ(watchPos.y);
         if (!camTarget.initialized) { camTarget.x = mx; camTarget.z = mz; camTarget.initialized = true; }
         const cLerp = 1 - Math.exp(-9 * dt);
         camTarget.x += (mx - camTarget.x) * cLerp;
