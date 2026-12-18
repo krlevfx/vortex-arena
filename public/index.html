@@ -316,7 +316,7 @@
       <div class="hud-right">
         <button class="cam-btn" id="btnSound">🔊</button>
         <button class="cam-btn" id="btnFullscreen">⛶</button>
-        <button class="cam-btn" id="btnCamToggle">📷</button>
+        <button class="cam-btn" id="btnCamToggle">📷 U sobi</button>
         <div class="pill" id="hudPlayers">Igrači: 0</div>
       </div>
     </div>
@@ -788,7 +788,6 @@
       return root;
     }
 
-    // ================= VORTEX MODEL (LAGAN ZA GPU + MRDLJIVI SKINOVI!) =================
     function buildVortex3D(skin, nameText) {
       const root = new THREE.Group();
       const sh = new THREE.Mesh(VORTEX_SHADOW_GEO, SHADOW_DISK_MAT);
@@ -1260,19 +1259,22 @@
     };
 
     // ================= STANJE IGRE =================
-    let mapCfg = null, myId = null, myNid = null, isHost = false, camMode = 0;
+    let mapCfg = null, myId = null, myNid = null, isHost = false;
+    let camMode = 0; // 0 = niska TikTok u sobi, 1 = srednja 3D, 2 = siroka
+    let camYaw = -Math.PI / 2; // krece gledajuci ka severu (-Z)
     let hostFollowLeader = true;
     let followedLeaderNid = null, leaderSwitchLock = 0;
     let latestState = { st: 0, t: 100, p: [], b: [], z: [] };
     const playerMetas = new Map();
     const itemsMap = new Map();
     let scene, camera, renderer, roomBuilt = false, teacherMesh = null;
+    let ceilingGroup = null, southWallMesh = null;
     const fadeZones = [], playerMeshes = new Map(), smoothPos = new Map(), ballPool = [], zapLines = [];
     let itemInsts = [];
     const dummyObj = new THREE.Object3D();
     const camTarget = { x: 0, z: 0, initialized: false };
     let lastKnownScore = null, lastSlowState = 0, lastTurboState = 0, lastHitState = 0, lastShockState = 0;
-    let lastTimerTxt = '', lastLbHtml = '', alertTimer = null, lastMetaReq = 0;
+    let lastTimerTxt = '', lastLbHtml = '', alertTimer = null, lastMetaReq = 0, lastInputSendMs = 0;
 
     const celebrateGroup = new THREE.Group();
     celebrateGroup.position.set(0, 100, 0);
@@ -1376,7 +1378,7 @@
       const h = container.clientHeight || window.innerHeight;
       renderer.setPixelRatio(isHost ? 1 : Math.min(window.devicePixelRatio || 1, 1.25));
       camera.aspect = w / h;
-      camera.fov = isHost ? 48 : 54;
+      camera.fov = isHost ? 48 : (camMode === 0 ? 60 : 54);
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     }
@@ -1386,10 +1388,10 @@
       const container = document.getElementById('gameContainer');
       scene = new THREE.Scene();
       scene.background = new THREE.Color(0x0b0b0c);
-      scene.fog = new THREE.Fog(0x0b0b0c, 32, 66);
+      scene.fog = new THREE.Fog(0x0b0b0c, 28, 62);
       scene.add(celebrateGroup);
 
-      camera = new THREE.PerspectiveCamera(54, 1, 0.1, 80);
+      camera = new THREE.PerspectiveCamera(60, 1, 0.1, 80);
       renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
       renderer.shadowMap.enabled = false;
       container.appendChild(renderer.domElement);
@@ -1415,19 +1417,42 @@
       const wallMat = new THREE.MeshLambertMaterial({ map: makeWallTexture() });
       const baseMat = new THREE.MeshLambertMaterial({ color: 0x4a2c11 });
       const wallH = 2.7;
+
+      // Sever, Zapad, Istok zidovi
       [
         [W + 0.5, wallH, 0.25, 0, wallH / 2, -H / 2 - 0.12],
-        [W + 0.5, 0.35, 0.25, 0, 0.175, H / 2 + 0.12],
         [0.25, wallH, H, -W / 2 - 0.12, wallH / 2, 0],
         [0.25, wallH, H, W / 2 + 0.12, wallH / 2, 0]
-      ].forEach(([bw, bh, bd, bx, by, bz], idx) => {
+      ].forEach(([bw, bh, bd, bx, by, bz]) => {
         const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), wallMat);
         m.position.set(bx, by, bz); scene.add(m);
-        if (idx !== 1) {
-          const trim = new THREE.Mesh(new THREE.BoxGeometry(bw === 0.25 ? 0.28 : bw, 0.16, bd === 0.25 ? 0.28 : bd), baseMat);
-          trim.position.set(bx, 0.08, bz); scene.add(trim);
-        }
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(bw === 0.25 ? 0.28 : bw, 0.16, bd === 0.25 ? 0.28 : bd), baseMat);
+        trim.position.set(bx, 0.08, bz); scene.add(trim);
       });
+
+      // Juzni zid (visok u niskoj kameri, spusti se kad je kamera gore!)
+      southWallMesh = new THREE.Mesh(new THREE.BoxGeometry(W + 0.5, wallH, 0.25), wallMat);
+      southWallMesh.position.set(0, wallH / 2, H / 2 + 0.12);
+      scene.add(southWallMesh);
+
+      // Plafon i plafonske lampe (vide se samo kad si unutra u niskom TikTok uglu!)
+      ceilingGroup = new THREE.Group();
+      const ceilMesh = new THREE.Mesh(new THREE.PlaneGeometry(W + 0.4, H + 0.4), new THREE.MeshLambertMaterial({ color: 0xd6d3cc, side: THREE.DoubleSide }));
+      ceilMesh.rotation.x = Math.PI / 2;
+      ceilMesh.position.y = wallH;
+      ceilingGroup.add(ceilMesh);
+
+      const lampGeo = new THREE.BoxGeometry(1.4, 0.06, 0.55);
+      const lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      for (const lx of [-8.5, 0, 8.5]) {
+        for (const lz of [-5.5, 5.5]) {
+          const lm = new THREE.Mesh(lampGeo, lampMat);
+          lm.position.set(lx, wallH - 0.03, lz);
+          ceilingGroup.add(lm);
+        }
+      }
+      ceilingGroup.visible = false;
+      scene.add(ceilingGroup);
 
       const posterColors = [0x18181b, 0x1e3a8a];
       [-9, 9].forEach((px, i) => {
@@ -1559,7 +1584,6 @@
         }
       }
 
-      // 5 InstancedMesh objekata za svih 260 mrvica (5 draw call-ova umesto 260!)
       const instDefs = [
         [new THREE.DodecahedronGeometry(0.11, 0), new THREE.MeshLambertMaterial({ color: 0xd4d4d8 })],
         [new THREE.IcosahedronGeometry(0.13, 0), new THREE.MeshLambertMaterial({ color: 0xf8fafc })],
@@ -1569,10 +1593,7 @@
       ];
       itemInsts = instDefs.map(([geo, mat]) => {
         const im = new THREE.InstancedMesh(geo, mat, 260);
-        im.frustumCulled = false;
-        im.count = 0;
-        scene.add(im);
-        return im;
+        im.frustumCulled = false; im.count = 0; scene.add(im); return im;
       });
 
       const bGeo = new THREE.SphereGeometry(0.22, 10, 8);
@@ -1664,7 +1685,13 @@
 
     document.getElementById('btnHostStart').onclick = () => socket.emit('hostStart');
     document.getElementById('btnHostReset').onclick = () => socket.emit('hostReset');
-    document.getElementById('btnCamToggle').onclick = () => { camMode = (camMode + 1) % 2; };
+    document.getElementById('btnCamToggle').onclick = () => {
+      camMode = (camMode + 1) % 3;
+      const labels = ['📷 U sobi', '📷 3D', '📷 Široko'];
+      document.getElementById('btnCamToggle').textContent = labels[camMode];
+      updateRendererSize();
+      sendInput();
+    };
     document.getElementById('btnHostCam').onclick = () => {
       hostFollowLeader = !hostFollowLeader;
       document.getElementById('btnHostCam').textContent = hostFollowLeader ? '🎥 Prati 1.' : '🎥 Cela soba';
@@ -1856,7 +1883,20 @@
     const joyZone = document.getElementById('joystickZone');
     const joyKnob = document.getElementById('joystickKnob');
 
-    function sendInput() { if (!isHost && myId) socket.emit('input', { dx: inputX, dy: inputY }); }
+    function sendInput() {
+      if (isHost || !myId) return;
+      if (camMode === 0) {
+        // Pretvori pravac dzojstika u smer u odnosu na ugao kamere (kao u 3D igricama!)
+        const fx = Math.cos(camYaw), fz = Math.sin(camYaw);
+        const rx = -fz, rz = fx;
+        const wdx = fx * (-inputY) + rx * inputX;
+        const wdy = fz * (-inputY) + rz * inputX;
+        socket.emit('input', { dx: wdx, dy: wdy });
+      } else {
+        socket.emit('input', { dx: inputX, dy: inputY });
+      }
+    }
+
     function updateJoy(clientX, clientY) {
       const rect = joyZone.getBoundingClientRect();
       const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
@@ -1936,6 +1976,7 @@
       if (!renderer || !scene || !mapCfg || document.getElementById('gameScreen').style.display !== 'block') return;
 
       if (celebrationActive) {
+        if (ceilingGroup) ceilingGroup.visible = false;
         const t = nowMs * 0.001;
         winnerAnimations.forEach((w) => {
           w.robot.position.y = w.baseY + Math.abs(Math.sin(t * 5.2 + w.phase)) * 0.24;
@@ -2047,7 +2088,6 @@
         if (!aliveNids.has(nid)) { scene.remove(mesh); playerMeshes.delete(nid); smoothPos.delete(nid); }
       }
 
-      // InstancedMesh za svih 240 predmeta (5 draw call-ova!)
       if (itemInsts.length === 5) {
         const counts = [0, 0, 0, 0, 0];
         for (const it of itemsMap.values()) {
@@ -2072,8 +2112,8 @@
 
       for (const fz of fadeZones) {
         const r = fz.raw;
-        const under = watchPos && watchPos.x >= r.x - 26 && watchPos.x <= r.x + r.w + 26 &&
-                      watchPos.y >= r.y - 26 && watchPos.y <= r.y + r.h + 26;
+        const under = watchPos && watchPos.x >= r.x - 28 && watchPos.x <= r.x + r.w + 28 &&
+                      watchPos.y >= r.y - 28 && watchPos.y <= r.y + r.h + 28;
         const targetOp = under ? 0.24 : (isHost && !hostFollowLeader ? 0.72 : 1.0);
         fz.curOp += (targetOp - fz.curOp) * 0.2;
         if (Math.abs(targetOp - fz.curOp) < 0.01) fz.curOp = targetOp;
@@ -2102,17 +2142,46 @@
       } else if (watchPos) {
         const mx = to3DX(watchPos.x), mz = to3DZ(watchPos.y);
         if (!camTarget.initialized) { camTarget.x = mx; camTarget.z = mz; camTarget.initialized = true; }
-        const cLerp = 1 - Math.exp(-9 * dt);
+        const cLerp = 1 - Math.exp(-10 * dt);
         camTarget.x += (mx - camTarget.x) * cLerp;
         camTarget.z += (mz - camTarget.z) * cLerp;
 
-        const offY = camMode === 0 ? 5.2 : 8.4;
-        const offZ = camMode === 0 ? 4.4 : 7.0;
-        camera.position.set(camTarget.x, offY, camTarget.z + offZ);
-        camera.lookAt(camTarget.x, 0.14, camTarget.z);
+        if (camMode === 0) {
+          // TIKTOK NISKA "U SOBI" KAMERA IZA ROBOTA
+          const moving = Math.abs(inputX) > 0.08 || Math.abs(inputY) > 0.08;
+          if (moving && inputY <= 0.45) {
+            const robotHeading = -watchPos.rot;
+            camYaw = lerpAngle(camYaw, robotHeading, 1 - Math.exp(-2.6 * dt));
+            if (nowMs - lastInputSendMs > 60) {
+              lastInputSendMs = nowMs;
+              sendInput();
+            }
+          }
+          const fx = Math.cos(camYaw), fz = Math.sin(camYaw);
+          const W = mapCfg.w * 0.01, H = mapCfg.h * 0.01;
+          const rawX = camTarget.x - fx * 2.15;
+          const rawZ = camTarget.z - fz * 2.15;
+          const cx = Math.max(-W / 2 + 0.45, Math.min(W / 2 - 0.45, rawX));
+          const cz = Math.max(-H / 2 + 0.45, Math.min(H / 2 - 0.45, rawZ));
+          camera.position.set(cx, 0.86, cz);
+          camera.lookAt(camTarget.x + fx * 1.9, 0.34, camTarget.z + fz * 1.9);
+        } else {
+          const offY = camMode === 1 ? 5.2 : 8.4;
+          const offZ = camMode === 1 ? 4.4 : 7.0;
+          camera.position.set(camTarget.x, offY, camTarget.z + offZ);
+          camera.lookAt(camTarget.x, 0.14, camTarget.z);
+        }
       } else {
         camera.position.set(0, 10, 10);
         camera.lookAt(0, 0, 0);
+      }
+
+      // Plafon i visok juzni zid vide se samo kad je kamera nisko u sobi!
+      const isLowCam = camera.position.y < 2.4;
+      if (ceilingGroup) ceilingGroup.visible = isLowCam;
+      if (southWallMesh) {
+        southWallMesh.scale.y = isLowCam ? 1.0 : 0.13;
+        southWallMesh.position.y = isLowCam ? 1.35 : 0.175;
       }
 
       renderer.render(scene, camera);
